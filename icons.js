@@ -1,0 +1,22 @@
+const shapes = {
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  shirt:'<path d="M8 3q4 5 8 0l6 3-2 6-3-1v10H7V11l-3 1-2-6z"/>',
+  book:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18m4-13h5m-5 4h3"/>',
+  pin:'<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/>',
+  settings:'<path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  close:'<path d="M6 6l12 12M6 18 18 6"/>',
+  edit:'<path d="m4 15 12-12 5 5-12 12-6 1zM14 5l5 5"/>',
+  refresh:'<path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/>',
+  locate:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/>',
+  photo:'<path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2z"/><circle cx="12" cy="13" r="4"/>',
+  heart:'<path d="M12 21C0 13 0 6 5 4q4-2 7 2 3-4 7-2c5 2 5 9-7 17Z"/>',
+  sparkle:'<path d="M10 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9Zm8-2v6m-3-3h6"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/>',
+  check:'<path d="m4 13 5 5L20 6"/>',
+  search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',
+  hanger:'<path d="M9 7a3 3 0 1 1 3 3v2l-9 5q-2 2 1 2h16q3 0 1-2l-6-3.5"/>',
+  temp:'<path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 9v8"/>',
+}
+export const icon = (name, size=20) => '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+shapes[name]+'</svg>'
