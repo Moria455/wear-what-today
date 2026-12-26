@@ -93,18 +93,29 @@ export function recommend(weather, logs, clothes) {
   const past = logs.filter(log => log.date && log.date < weather?.date);
   const days = new Set(past.map(log => log.date)).size;
   const matches = [];
-  if (days < 3 || !validWeather(weather)) return { days, matches };
+  if (days < 3) return { days, matches };
+  if (!validWeather(weather)) return { days, matches, reason:'weather' };
 
   const available = new Set(clothes.filter(item=>!item.archived).map(item => item.id));
   const candidates = [];
+  // 跟随同一次筛选记录进展，避免界面自行重算匹配条件。
+  let hasFit=false, hasWeather=false, hasAvailable=false;
   for (const log of past) {
-    if (log.feeling !== 'fit' || !validWeather(log.weather)) continue;
+    if (log.feeling !== 'fit') continue;
+    hasFit=true;
+    if (!validWeather(log.weather)) continue;
+    hasWeather=true;
     if (!log.itemIds?.length || !log.itemIds.every(id => available.has(id))) continue;
+    hasAvailable=true;
     const delta = key => diff(weather[key], log.weather[key]);
     if (delta('feels') > 4) continue;
     // 三项权重为 60%、20%、20%。距离相同时优先近期记录。
     const distance = Number((3 * delta('feels') + delta('min') + delta('max')).toFixed(6));
     candidates.push({ log, distance });
+  }
+  if (!candidates.length) {
+    const reason=!hasFit?'feeling':!hasWeather?'incomplete':!hasAvailable?'unavailable':'temperature';
+    return {days,matches,reason};
   }
   candidates.sort((a, b) => a.distance - b.distance || b.log.date.localeCompare(a.log.date));
 

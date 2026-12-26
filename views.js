@@ -1,3 +1,4 @@
+import {previousDate} from './backfill.js'
 import {conditionIcon,hourlyView,degrees} from './conditions.js'
 import { garment } from './wardrobe-art.js'
 import { icon } from './icons.js'
@@ -65,15 +66,45 @@ function feedback(w,l,logs) {
   if (!warning) return ''
   return `<p class="notice">体感 ${degrees(warning.weather.feels)} 时穿这套曾觉得${warning.feeling==='cold'?'偏冷，建议加一层。':'偏热，建议减一层。'}</p>`
 }
-function personal({w,logs,clothes,date,plan}) {
-  const {matches} = recommend(w||{date},logs,clothes)
-  if (!matches.length) return ''
+function personal({w,logs,clothes,date,plan,storeError,loading,locating}) {
+  const card=(status,body)=>`<section class="card history" aria-label="专属推荐">
+    ${cardTitle('heart','专属推荐',`<small>${status}</small>`)}${body}</section>`
+  if (storeError) return card('读取失败','<p>无法读取穿搭日记，请检查浏览器存储权限后重试。</p>')
+  const {days,matches,reason}=recommend(w||{date},logs,clothes)
+  if (days<3) {
+    const saved=new Set(logs.map(l=>l.date))
+    const recorded=saved.has(date)
+    let missing=previousDate(date)
+    while (saved.has(missing)) missing=previousDate(missing)
+    const headline=days===0 && !recorded?'开始记录，解锁你的穿搭推荐':`还差 ${3-days} 天解锁专属推荐`
+    const hint=recorded?'今天的记录明天计入。':'只统计今天以前的记录。'
+    return card(`已记录 ${days}/3 天`,`<div class="history-start">
+      <div class="day-meter" aria-hidden="true">${[1,2,3].map(n=>`<i class="${n<=days?'filled':''}"></i>`).join('')}</div>
+      <h3>${headline}</h3>
+      <p>${hint}满 3 天后，自动推荐相似气温下你穿得合适的搭配。</p>
+      <div class="history-links">${recorded?act('diary','查看日记','book','outline'):act('log','记录今天','plus','outline')}
+        ${act('editLog','补记往日','','plain',missing)}</div>
+    </div>`)
+  }
+  if (!matches.length) {
+    const info={
+      weather:['等待天气数据',loading||locating?'获取天气后会自动匹配你的穿搭。':'刷新天气或手填温度后，就能匹配你的穿搭。'],
+      feeling:['还没有标为“合适”的穿搭','已记录的偏冷或偏热搭配不会直接推荐。'],
+      incomplete:['历史穿搭缺少温度','在日记里补全合适搭配的高低温和体感温度。'],
+      unavailable:['搭配里的衣物暂不可用','合适的搭配中有衣物已收纳或移出衣柜。取消收纳后可以重新匹配。'],
+      temperature:['暂无相似气温下的合适穿搭',`当前选择的体感约 ${degrees(w?.feels)}，与可用搭配的体感相差都超过了 4℃。`]
+    }[reason]
+    const link=reason==='unavailable'?act('wardrobe','查看衣柜','shirt','outline'):
+      reason==='weather' && !loading && !locating?act('manual','手填温度','edit','outline'):act('diary','查看日记','book','outline')
+    return card(`已记录 ${days} 天`,`<div class="history-start"><h3>${info[0]}</h3><p>${info[1]}</p>
+      <div class="history-links">${link}</div></div>`)
+  }
   const html = matches.map(l=>`<div class="match">
       <div class="mini">${l.items.map(i=>thumb(i,clothes)).join('')}</div>
       <h3>${l.items.map(i=>esc(i.name)).join(' · ')}</h3>
       <p>${esc(l.date)} · ${l.origin==='average'?'日均体感':'体感'} ${degrees(l.weather.feels)} · 合适<br>与${plan==="tomorrow"?"明天":"今天"}相差 ${degrees(Math.abs(Math.round(w.feels)-Math.round(l.weather.feels)))}</p>
       ${feedback(w,l,logs)}${plan==='tomorrow'?'':act('reuse','今天穿这套','check','outline',l.id)}</div>`).join('')
-  return `<section class="card history">${cardTitle('heart','专属推荐')}${html}</section>`
+  return card(`匹配到 ${matches.length} 套`,html)
 }
 
 export function today(s) {
@@ -89,7 +120,7 @@ export function today(s) {
     <small>${w.forecastDate?shortDate(w.forecastDate)+' 08–20 时 · 体感 '+degrees(w.low)+(Math.round(w.low)===Math.round(w.high)?'':' 至 '+degrees(w.high)):'按当前体感推荐'}</small>
   </section>` : ''
   return title('今日穿搭',shortDate(s.date)+' · '+day,act('log',has?'编辑今日穿搭':'记录穿搭',has?'edit':'plus','primary'))
-    +weatherView(s)+switcher+`<div class="panes">${suggestion(target)}${personal(target)}</div>`
+    +weatherView(s)+switcher+`<div class="panes">${personal(target)}${suggestion(target)}</div>`
 }
 
 export function groups(clothes) {

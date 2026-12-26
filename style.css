@@ -307,15 +307,26 @@ summary{cursor:pointer;font-weight:550}
 .style-switch{display:flex;gap:3px;background:#eeeef2;padding:3px;border-radius:12px;margin-top:18px;max-width:340px}
 .style-switch button{flex:1;min-height:36px;border-radius:9px;color:var(--dim)}
 .style-switch [aria-pressed=true]{background:white;color:var(--ink);font-weight:600;box-shadow:0 1px 4px #1414241c}
-.panes>.base:only-child{grid-column:1/-1}
-@media(min-width:800px){
-  .panes>.base:only-child{display:grid;grid-template-columns:1fr 1fr;column-gap:32px;align-content:center}
-  .base:only-child .looks{grid-column:2;grid-row:1/7;margin:0;align-self:stretch}
-  .base:only-child h3{margin-top:22px}
-  .base:only-child>:not(.looks){grid-column:1}
+/* 专属推荐始终排在前面。手机按阅读顺序排列，桌面与基础建议并排。 */
+@media(min-width:781px){
+  .panes{grid-template-columns:minmax(0,1fr) minmax(0,1.32fr)}
 }
-
-
+.history{align-self:start;min-width:0}
+.history .card-heading{flex-wrap:wrap;gap:6px}
+.history .card-heading small{color:var(--accent);font-weight:550;font-variant-numeric:tabular-nums}
+.history-start{margin-top:18px}
+.history-start p{margin-top:6px;font-size:.94rem}
+.history-start h3{font-size:1.08rem}
+.history-links{display:flex;align-items:center;gap:20px;margin-top:16px;flex-wrap:wrap}
+.history-links .outline{font-size:.95rem;padding:9px 16px}
+.day-meter{display:flex;gap:6px;margin-bottom:16px}
+.day-meter i{height:6px;flex:1;background:var(--line);border-radius:6px}
+.day-meter i.filled{background:var(--accent)}
+@media(max-width:780px){
+  .history-start{margin-top:12px}
+  .day-meter{margin-bottom:12px}
+  .history-links{margin-top:12px}
+}
 /* 天气预报切换和穿搭规划是两个独立操作 */
 .plan-bar,.journal-filter,.comfort,.archive{display:flex;align-items:center;gap:12px}
 .plan-bar{flex-wrap:wrap;margin-top:22px;gap:8px 18px}
