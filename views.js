@@ -1,7 +1,7 @@
 import {conditionIcon,hourlyView} from './conditions.js'
 import { garment } from './wardrobe-art.js'
 import { icon } from './icons.js'
-import { advice, recommend } from './recommend.js'
+import { advice, recommend, styles } from './recommend.js'
 
 export const types = { tee:'短袖',shirt:'长袖',sweater:'针织衫',jacket:'外套',coat:'大衣',pants:'长裤',shorts:'短裤',dress:'裙装',shoes:'鞋子',scarf:'围巾',other:'其他' }
 export function classification(name) {
@@ -44,11 +44,13 @@ function weatherView({w,yesterday:y,error,loading,period,expanded}) {
   </section>${error ? `<p class="notice">${esc(error)}${w?' 目前显示上次保存的数据。':''}</p>`:''}`
 }
 
-function suggestion({w,example}) {
+function suggestion({w,example,style="neutral"}) {
   const sample = !w
-  const rec = advice(w || {feels:example})
+  const rec = advice(w || {feels:example},style)
   return `<section class="card base">
     ${cardTitle('sparkle',sample?'穿搭参考':'基础穿搭建议',sample?'<small>示例 · 非实时天气</small>':`<small>按体感 ${Math.round(w.feels)}℃</small>`)}
+    <div class="style-switch" role="group" aria-label="基础穿搭偏好">${Object.entries(styles).map(([id,label])=>
+      `<button type="button" data-action="style" data-value="${id}" aria-pressed="${style===id}">${label}</button>`).join('')}</div>
     ${sample ? `<div class="samples">${[8,15,21,25,30].map(t=>act('sample',t+'℃','',t===example?'chip active':'chip',t)).join('')}</div>`:''}
     <div class="looks">${rec.items.map(k=>`<div>${garment(k)}</div>`).join('')}</div>
     <h3>${rec.title}</h3><p>${rec.detail}</p>
@@ -57,28 +59,14 @@ function suggestion({w,example}) {
 
 const thumb = (item,clothes) => `<div class="thumb">${picture(clothes.find(c=>c.id===item.id)||item)}</div>`
 function personal({w,logs,clothes,date}) {
-  const {matches,days} = recommend(w||{date},logs,clothes)
-  let html
-  if (matches.length) {
-    html = matches.map(l=>`<div class="match">
+  const {matches} = recommend(w||{date},logs,clothes)
+  if (!matches.length) return ''
+  const html = matches.map(l=>`<div class="match">
       <div class="mini">${l.items.map(i=>thumb(i,clothes)).join('')}</div>
       <h3>${l.items.map(i=>esc(i.name)).join(' · ')}</h3>
       <p>${esc(l.date)} · ${l.origin==='average'?'日均体感':'体感'} ${l.weather.feels}℃ · 合适<br>与今天相差 ${Number(Math.abs(w.feels-l.weather.feels).toFixed(1))}℃</p>
       ${act('reuse','今天穿这套','check','outline',l.id)}</div>`).join('')
-  } else {
-    const total = new Set(logs.filter(l=>l.date<=date).map(l=>l.date)).size
-    const detail = !w && days>=3 ? '更新天气或手填温度，就能对比以前的穿搭。'
-      : days>=3 ? '暂无体感相差 4℃ 以内、评价合适且衣物齐全的搭配。今天可以参考基础建议。'
-      : '记录满 3 天后，从下一天开始，优先推荐相近温度下穿得合适的那一套。'
-    html = `<div class="progress-box">
-      <div class="progress-symbol">${icon('hanger',46)}${icon('heart',19)}</div>
-      <h3>${days>=3?'还没有相似的搭配':`已记录 ${Math.min(3,total)} / 3 天`}</h3>
-      ${days<3?`<div class="meter">${[0,1,2].map(i=>`<i class="${total>i?'filled':''}"></i>`).join('')}</div>`:''}
-      <p>${detail}</p>
-      ${clothes.length?act('log','记录或补记','plus','outline'):act('new','添加第一件衣物','plus','outline')}
-    </div>`
-  }
-  return `<section class="card history">${cardTitle('heart','专属推荐',act('demo','体验推荐','','plain demo'))}${html}</section>`
+  return `<section class="card history">${cardTitle('heart','专属推荐')}${html}</section>`
 }
 
 export function today(s) {

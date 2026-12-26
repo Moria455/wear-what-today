@@ -21,6 +21,8 @@ const palettes = {
   tee:    ['#4b5261', '#fffef9', '#ffffff', '#ece9e4'],
   shirt:  ['#48657a', '#c5dfef', '#e3f1f9', '#9fbfd9'],
   jacket: ['#5c5375', '#c3b4e0', '#e2d9f4', '#a494cc'],
+  puffer: ['#25364b', '#526b89', '#91abc5', '#354963'],
+  warmPants: ['#32343c', '#555864', '#80838d', '#393d46'],
   coat:   ['#76523e', '#cd9462', '#ebbc88', '#b77b50'],
   pants:  ['#253c53', '#496c91', '#698daf', '#355777'],
   shorts: ['#736451', '#dec59c', '#f0dcba', '#c5a881'],
@@ -99,6 +101,23 @@ function jacket({ cloth, pale, deep, ink }) {
     + path('M99 80L105 73L109 77L112 74L117 80Z', '#fffdf2', 'stroke="none"')
 }
 
+function puffer({cloth,pale,deep,ink}) {
+  return path('M48 36Q46 9 80 9Q114 9 112 36L100 53H60Z',cloth)
+    + path('M58 33Q62 17 80 17Q98 17 102 33L80 48Z',deep)
+    + mirror(
+      path('M46 38Q23 41 22 59L8 134Q7 142 14 143L30 146L49 78Z',cloth)
+      + path('M12 143L29 146L27 152L10 149Z',deep)
+      + repeat(5,i=>seam(`M${21-3*i} ${64+16*i}q10 5 22 4`,ink))
+      + path('M80 44L51 34L35 45Q44 75 32 153Q33 162 80 161Z',cloth)
+      + repeat(6,i=>seam(`M${38-i} ${54+17*i}q17 6 ${42+i} 4`,ink))
+      + repeat(5,i=>seam(`M45 ${63+17*i}q13 3 26 2`,pale,2,.6))
+      + path('M47 28Q66 29 80 41V55Q58 51 46 42Z',cloth)
+      + seam('M56 108L45 132',ink,3)
+      + seam('M55 108L44 132',pale))
+    + path('M78 40h4v121h-4Z',deep)
+    + path('M78 52h4v9h-4Z',pale)
+}
+
 function coat({ cloth, pale, deep, ink }) {
   return mirror(
     path('M48 23L30 29Q24 32 21 55L8 126L30 131L46 80Z', cloth)
@@ -137,6 +156,19 @@ function pants({ cloth, deep, ink }) {
     + stitch('M87 23V49Q87 58 81 59M48 19Q80 23 112 19', thread)
     + button(78, 18, 2.3, thread)
     + mirror(path('M60 11H65L64 25H59Z', deep))
+}
+
+function warmPants({cloth,deep,ink,pale}) {
+  return path('M44 16Q80 20 116 16L123 51L121 158Q104 165 87 159L80 68L73 159Q56 165 39 158L37 51Z',cloth)
+    + path('M44 10Q80 15 116 10L117 23Q80 27 43 23Z',deep)
+    + mirror(
+      path('M42 158Q57 162 71 159L70 168L43 167Z',deep)
+      + seam('M64 29L45 51',ink,2.2)
+      + seam('M42 55L44 149',pale)
+      + seam('M48 92Q58 95 72 94M48 117Q58 121 71 119',ink)
+      + path('M54 63H73L72 84L53 83Z',cloth)
+      + path('M53 62H74L73 69L53 68Z',deep)
+      + seam('M79 21L74 42',pale,1.5))
 }
 
 function shorts({ cloth, pale, deep, ink }) {
@@ -234,7 +266,7 @@ function bag({ cloth, pale, deep, ink }) {
     + seam('M34 68Q80 63 126 68', ink)
 }
 
-const drawings = { tee, shirt, jacket, coat, pants, shorts, sweater, scarf, shoes, dress, other: bag }
+const drawings = { tee, shirt, jacket, coat, puffer, warmPants, pants, shorts, sweater, scarf, shoes, dress, other: bag }
 
 export function garment(kind) {
   const key = typeof kind === 'string' && Object.hasOwn(drawings, kind) ? kind : 'other'

@@ -1,7 +1,7 @@
 import { garment } from './wardrobe-art.js'
 import { requestTemperatures, matchKey, previousDate, priorWeather } from './backfill.js'
-import { recommend } from './recommend.js'
-import { DEFAULT_PLACE, searchPlaces, locate, labelPosition, forecast, resolvePlace, weatherOnDate } from './weather.js'
+import { recommend, styles } from './recommend.js'
+import { DEFAULT_PLACE, searchPlaces, shouldLocate, locate, labelPosition, forecast, resolvePlace, weatherOnDate } from './weather.js'
 import { icon } from './icons.js'
 import { today, wardrobe, diary, esc, act, types, feelings, picture, groups, classification, categoriesFor } from './views.js'
 import { loadAll, save, setPref, remove, photo, restore, validateBackup, mergePlan } from './storage.js'
@@ -16,6 +16,7 @@ const localDate = () => {
 }
 let s = {page:'today', period:'next', expanded:false, date:localDate(), place:DEFAULT_PLACE, filter:'', example:21, logs:[], clothes:[]}
 let toastTimer, requestId=0, modalId=0, lastFetch=0, day=localDate()
+let locationVersion=0
 let places=[], clothing, draft, backup, confirmAction
 const logAt = date => s.logs.find(l=>l.date===date)
 const find = id => s.clothes.find(c=>c.id===id)
@@ -47,7 +48,7 @@ function confirmBox(title,text,button,fn) {
 function render() {
   $('nav').innerHTML = tabs.map(([id,name,i])=>act(id,name,i,s.page===id?'nav-on':'nav-off')).join('')
   $('nav .nav-on').setAttribute('aria-current','page')
-  $('#place').innerHTML = icon('pin',18)+'<span>'+esc(s.place.name)+'</span>'+icon('down',15)
+  $('#place').innerHTML = icon('pin',18)+'<span>'+esc(s.locating?'正在定位…':s.place.name)+'</span>'+icon('down',15)
   $('[data-action="settings"]').innerHTML = icon('settings')
   const warn=s.storeError?'<div class="notice">暂时无法读取本地数据，请检查浏览器的网站存储权限。'+act('retryStore','重试读取')+'</div>':''
   const help=(!s.storeError && s.page==='wardrobe')?
@@ -100,7 +101,7 @@ async function update() {
   }
 }
 function tick() {
-  if (document.hidden) return
+  if (document.hidden || s.locating) return
   if (day!==localDate()) {
     day=localDate()
     s.date=day
@@ -109,7 +110,35 @@ function tick() {
     update()
   } else if (!s.loading && !s.w?.manual && Date.now()-lastFetch>(s.w?900000:300000)) update()
 }
-async function changePlace(place) {
+async function startLocation() {
+  const version=++locationVersion
+  s.locating=true
+  render()
+  try {
+    const place=labelPosition(await locate())
+    if (version!==locationVersion) return
+    if (cacheKey()===[place.lat,place.lon].join(',')) return
+    await changePlace(place,true,true)
+  } catch (e) {
+    if (version===locationVersion) toast(e.message+' 暂用'+s.place.name+'。')
+  } finally {
+    if (version===locationVersion) {
+      s.locating=false
+      render()
+      if (!s.w?.manual) update()
+    }
+  }
+}
+function cancelLocation() {
+  if (!s.locating) return
+  locationVersion++
+  s.locating=false
+  render()
+  if (!s.w?.manual) update()
+}
+async function changePlace(place,auto=false,background=false) {
+  locationVersion++
+  s.locating=false
   requestId++
   s.period="next"
   s.expanded=false
@@ -117,9 +146,9 @@ async function changePlace(place) {
   s.date=localDate()
   s.w=null
   s.yesterday=lastDay(null)
-  modal.close()
-  go('today')
-  await setPref('place',place).catch(fail)
+  if (!background) {modal.close(); go('today')}
+  else render()
+  await setPref('place',{...place,auto}).catch(fail)
   update()
 }
 function placeList(list) {
@@ -127,9 +156,10 @@ function placeList(list) {
   $('#locations').innerHTML=list.length?list.map((p,i)=>act('choose',esc(p.name),'pin','location-row',i)).join(''):'未找到地点，请尝试城市名或拼音。'
 }
 function locationPanel() {
+  cancelLocation()
   show('更换地点',`<form id="search"><div class="actions"><input aria-label="搜索城市" name="term" required maxlength="60" placeholder="搜索城市或区县"><button class="primary">搜索</button></div></form>
     ${act('gps','使用当前位置','locate','wide outline')}
-    <p class="hint">授权后会将约 1 公里精度的坐标发送给 Open-Meteo 查询天气。不会持续跟踪，再次点击可重新定位。</p>
+    <p class="hint">选择城市后会固定使用该地点。点“使用当前位置”恢复每次打开时定位，只发送近似坐标给 Open-Meteo 查询天气。</p>
     <div id="locations"></div>`)
   placeList([DEFAULT_PLACE,{name:'广州市',lat:23.13,lon:113.26},{name:'深圳市',lat:22.54,lon:114.06}])
 }
@@ -142,6 +172,7 @@ function temperatures(form) {
   return w
 }
 function manualPanel() {
+  cancelLocation()
   show('手填今日温度',`<p class="hint">${esc(s.place.name)} · ${s.date}。可以照着 iPhone「天气」填写，系统按这里的体感推荐。当天保留手填值，点击“联网更新”恢复实时和逐小时预报。</p>
     <form id="manual">
     <label>当前气温 ℃（选填）<input type="number" name="temp" step="0.1" min="-100" max="100" placeholder="不填时显示体感温度" value="${s.w?.temp??''}"></label>
@@ -248,6 +279,7 @@ function changeLogDate(el,target) {
 }
 
 function openLog(date=s.date, reuse) {
+  cancelLocation()
   const old=logAt(date)
   draft={id:old?.id, date, origin:old?old.origin:date===s.date&&s.w?(s.w.manual?"manual":"current"):null, place:old?.place??s.place.name, weather:old?.weather??(date===s.date?s.w:null),
     feeling:old?.feeling||'', note:old?.note||'', itemIds:[...(reuse?.itemIds||old?.itemIds||[])]}
@@ -306,6 +338,7 @@ function settingsPanel() {
     <label class="file wide outline">导入备份<input type="file" id="import" accept="application/json,.json"></label>
     <p class="hint">支持导入旧版备份。备份含照片和地点名称，请勿上传至公开仓库。</p>
     ${supports?'<div id="keepData"></div>':''}`}
+    ${act('demo','体验推荐','','plain demo')}
     <details><summary>推荐依据与天气来源</summary>
       <p>已有 3 天历史记录后，从体感相差不超过 4℃、评价合适且衣物齐全的搭配中选择。体感、最低温、最高温各占 60%、20%、20%，最多展示 3 套。</p>
       <p class="hint">天气与地名查询由 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> 提供，地点数据来自 GeoNames。非预设城市会发送地名，使用定位时只保存近似坐标。</p>
@@ -370,13 +403,19 @@ const actions={
   hours:v=>switchPeriod(v,s.expanded),
   expand:()=>switchPeriod(s.period,!s.expanded),
   close:()=>modal.close(), confirm:()=>confirmAction(),
+  style:async v=>{
+    if (!Object.hasOwn(styles,v)) return
+    s.style=v
+    render()
+    await setPref('style',v)
+  },
   sample:v=>{s.example=Number(v);render()},filter:v=>{s.filter=v;render()},
-  refresh:update,manual:manualPanel,location:locationPanel,settings:settingsPanel,export:download,
+  refresh:()=>s.locating?cancelLocation():update(),manual:manualPanel,location:locationPanel,settings:settingsPanel,export:download,
   choose:v=>changePlace(places[Number(v)]),
   gps:async(_,b)=>{
     const id=modalId
     b.textContent='正在定位…'
-    try {const place=labelPosition(await locate()); if (id===modalId && modal.open) await changePlace(place)}
+    try {const place=labelPosition(await locate()); if (id===modalId && modal.open) await changePlace(place,true)}
     finally {b.textContent='使用当前位置'}
   },
   new:v=>editClothing(null,false,v||s.filter||'jacket'), edit:id=>editClothing(find(id)),
@@ -483,6 +522,7 @@ async function start() {
     const {clothes,logs,prefs}=await loadAll()
     s.clothes=clothes
     s.logs=logs
+    s.style=Object.hasOwn(styles,prefs.style)?prefs.style:'neutral'
     s.place=labelPosition(prefs.place||DEFAULT_PLACE)
     const cached=prefs.weather
     if (cached?.day===day && cached.place===cacheKey()) {
@@ -491,8 +531,11 @@ async function start() {
     }
     s.yesterday=lastDay(cached)
   } catch {s.storeError=true}
-  render()
-  if (!s.w?.manual) update()
+  if (shouldLocate(s.place)) startLocation()
+  else {
+    render()
+    if (!s.w?.manual) update()
+  }
   setInterval(tick,60000)
   document.addEventListener('visibilitychange',async()=>{
     tick()
@@ -506,6 +549,6 @@ async function start() {
       render()
     } catch {toast('暂时无法刷新衣柜，已保留上一次读到的内容。')}
   })
-  window.addEventListener('online',()=>{if (!s.w?.manual) update()})
+  window.addEventListener('online',()=>{if (!s.locating && !s.w?.manual) update()})
 }
 start()

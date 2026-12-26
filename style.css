@@ -97,13 +97,6 @@ main{padding:40px 0 68px}
 .chip{background:#e9e9ee;border-radius:22px;color:#444448;min-height:39px}
 .chip.active{color:white;background:#222225}
 .history{align-self:stretch;display:flex;flex-direction:column}
-.progress-box{text-align:center;display:flex;flex:1;flex-direction:column;justify-content:center;align-items:center;padding:24px 0 8px}
-.progress-symbol{width:78px;height:78px;position:relative;display:grid;place-items:center;border-radius:50%;background:var(--tint);color:var(--accent);margin:0 auto 16px}
-.progress-symbol svg+svg{position:absolute;right:12px;top:15px;fill:#ffa48c;stroke:#fff;stroke-width:2px}
-.progress-box p{max-width:19em;margin:10px auto 18px;text-align:center}
-.meter{display:flex;gap:6px;margin-top:14px}
-.meter i{width:42px;height:6px;background:#dfeae8;border-radius:5px}
-.meter .filled{background:#168b78}
 .match+.match{margin-top:22px;border-top:1px solid var(--line)}
 .mini{gap:12px;justify-content:flex-start;overflow:auto;padding:0;background:none;margin:18px 0}
 .thumb{display:flex;justify-content:center;align-items:center;flex:none;width:92px;height:104px;background:#f2f5f7;border-radius:12px;overflow:hidden}
@@ -244,10 +237,6 @@ form .wide{margin:0}
   .looks>div{width:30%}
   .base h3{font-size:1.25rem}
   .base p{margin-top:6px}
-  .progress-box{padding:15px 0 4px}
-  .progress-symbol{width:60px;height:60px;margin-bottom:12px}
-  .progress-symbol>svg:first-child{width:35px}
-  .progress-symbol>svg+svg{width:15px;right:7px;top:9px}
   .shelf{padding:15px 0 17px}
   .shelf .card-heading{margin:0 0 11px}
   .shelf h2{font-size:1.2rem}
@@ -314,3 +303,14 @@ summary{cursor:pointer;font-weight:550}
 .yesterday{margin-top:12px;font-size:.9rem;line-height:1.6}
 #newCategory{margin-top:10px}
 #newCategory[hidden]{display:none}
+
+.style-switch{display:flex;gap:3px;background:#eeeef2;padding:3px;border-radius:12px;margin-top:18px;max-width:340px}
+.style-switch button{flex:1;min-height:36px;border-radius:9px;color:var(--dim)}
+.style-switch [aria-pressed=true]{background:white;color:var(--ink);font-weight:600;box-shadow:0 1px 4px #1414241c}
+.panes>.base:only-child{grid-column:1/-1}
+@media(min-width:800px){
+  .panes>.base:only-child{display:grid;grid-template-columns:1fr 1fr;column-gap:32px;align-content:center}
+  .base:only-child .looks{grid-column:2;grid-row:1/6;margin:0;align-self:stretch}
+  .base:only-child h3{margin-top:22px}
+  .base:only-child>:not(.looks){grid-column:1}
+}

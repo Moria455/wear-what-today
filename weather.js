@@ -76,6 +76,10 @@ export async function searchPlaces(text) {
   return [...places.values()];
 }
 
+export function shouldLocate(place) {
+  return place?.auto !== false && !!globalThis.isSecureContext && !!globalThis.navigator?.geolocation
+}
+
 export async function locate() {
   if (!globalThis.isSecureContext) {
     throw new Error('定位需要 HTTPS 或本机 localhost。请手动选择地点。');
