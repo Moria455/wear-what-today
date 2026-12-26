@@ -30,21 +30,57 @@ function diff(a, b) {
   return Number(Math.abs(a - b).toFixed(6));
 }
 
-export function advice({ feels, min, max, code } = {}, style = "neutral") {
+export const comfortLabels = {normal:'正常', cold:'怕冷', hot:'怕热'}
+
+// 时间取预报所在地。规划明天时沿用今天作为日记截止日期，防止今天提前计入三天。
+export function planWeather(w, period='now') {
+  if (!w || w.manual || !w.hourly?.length) return period==='now' ? w : null
+  const hours=w.hourly
+  if (period==='now') {
+    const upcoming=hours.filter(h=>h.upcoming).slice(0,3)
+    return {...w,...conditionsFor(upcoming)}
+  }
+  const target=new Date(w.date+'T00:00:00Z')
+  if (period==='tomorrow') target.setUTCDate(target.getUTCDate()+1)
+  const date=target.toISOString().slice(0,10)
+  const day=hours.filter(h=>h.time.startsWith(date) && Number.isFinite(h.temp))
+  const active=day.filter(h=>h.time.slice(11,13)>='08' && h.time.slice(11,13)<'20')
+  const temps=active.map(h=>h.feels).filter(Number.isFinite)
+  if (temps.length<9 || day.length<18) return null
+  const feels=temps.reduce((a,b)=>a+b,0)/temps.length
+  return {date:w.date, forecastDate:date, feels:Number(feels.toFixed(1)),
+    min:Math.min(...day.map(h=>h.temp)),max:Math.max(...day.map(h=>h.temp)),
+    low:Math.min(...temps),high:Math.max(...temps),...conditionsFor(active)}
+}
+function conditionsFor(hours) {
+  const codes=hours.map(h=>h.code)
+  return {rain:Math.max(0,...hours.map(h=>h.rain??0)), wind:Math.max(0,...hours.map(h=>h.wind??0)),
+    snowy:codes.some(snowCode), wet:codes.some(rainCode)}
+}
+const snowCode=code=>[71,73,75,77,85,86].includes(code)
+const rainCode=code=>(code>=51 && code<=67) || (code>=80 && code<=82) || code>=95
+
+export function advice({ feels, min, max, code, rain, wind, wet, snowy, low } = {}, style = "neutral", comfort="normal") {
   if (!Number.isFinite(feels)) {
     return { title: '等待天气信息', detail: '获取天气或手动填写温度后查看建议。', items: [] };
   }
-  const [band, baseTitle, baseItems, tip] = layers.find(([threshold]) => feels >= threshold);
+  // 偏好仅调整基础建议。严寒不因怕热而降低保暖档位。
+  const adjusted=feels+(comfort==='cold'?-2:comfort==='hot' && feels>=5?2:0)
+  const [band, baseTitle, baseItems, tip] = layers.find(([threshold]) => adjusted >= threshold);
   const [title=baseTitle,items=baseItems] = variants[style]?.[band] ?? []
   const notes = [tip];
   if (Number.isFinite(min) && Number.isFinite(max) && diff(max, min) >= 10) {
     notes.push('昼夜温差大，分层穿搭方便增减。');
   }
-  if ([71, 73, 75, 77, 85, 86].includes(code)) {
+  if (snowy || snowCode(code)) {
     notes.push('雪天外层注意防水，鞋底要防滑。');
-  } else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) {
+  } else if (rain>=60) {
+    notes.push('时段内降水概率最高 '+rain+'%，带伞并选耐水的鞋。')
+  } else if (wet || rainCode(code)) {
     notes.push('雨天出门带伞，选耐水的鞋。');
   }
+  if (wind>=30) notes.push('风较大，外层尽量选防风款。')
+  if (low<=feels-5) notes.push('较冷时段体感约 '+Math.round(low)+'℃，出门前留意逐小时预报。')
   return { title, detail: notes.join(''), items: [...items] };
 }
 
@@ -59,7 +95,7 @@ export function recommend(weather, logs, clothes) {
   const matches = [];
   if (days < 3 || !validWeather(weather)) return { days, matches };
 
-  const available = new Set(clothes.map(item => item.id));
+  const available = new Set(clothes.filter(item=>!item.archived).map(item => item.id));
   const candidates = [];
   for (const log of past) {
     if (log.feeling !== 'fit' || !validWeather(log.weather)) continue;
@@ -81,4 +117,15 @@ export function recommend(weather, logs, clothes) {
     if (matches.length === 3) break;
   }
   return { days, matches };
+}
+
+// 仅提示同一套衣物在更接近目标温度时的不适体验，不把负面记录当成推荐。
+export function caution(weather, match, logs) {
+  const distance=log=>diff(log.weather.feels,weather.feels)
+  return logs.filter(l=>l.date<weather.date && ['cold','hot'].includes(l.feeling)
+    && validWeather(l.weather) && l.itemIds.length===match.itemIds.length
+    && l.itemIds.every(id=>match.itemIds.includes(id)) && distance(l)<=4
+    && (l.feeling==='cold'?weather.feels<=l.weather.feels:weather.feels>=l.weather.feels)
+    && (distance(l)<distance(match) || (distance(l)===distance(match) && l.date>match.date)))
+    .sort((a,b)=>distance(a)-distance(b) || b.date.localeCompare(a.date))[0]
 }

@@ -1,6 +1,6 @@
 import { garment } from './wardrobe-art.js'
 import { requestTemperatures, matchKey, previousDate, priorWeather } from './backfill.js'
-import { recommend, styles } from './recommend.js'
+import { recommend, styles, comfortLabels } from './recommend.js'
 import { DEFAULT_PLACE, searchPlaces, shouldLocate, locate, labelPosition, forecast, resolvePlace, weatherOnDate } from './weather.js'
 import { icon } from './icons.js'
 import { today, wardrobe, diary, esc, act, types, feelings, picture, groups, classification, categoriesFor } from './views.js'
@@ -14,7 +14,7 @@ const localDate = () => {
   const d = new Date()
   return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
 }
-let s = {page:'today', period:'next', expanded:false, date:localDate(), place:DEFAULT_PLACE, filter:'', example:21, logs:[], clothes:[]}
+let s = {page:'today',plan:'now',comfort:'normal',query:'',journal:'',feelFilter:'', period:'next', expanded:false, date:localDate(), place:DEFAULT_PLACE, filter:'', example:21, logs:[], clothes:[]}
 let toastTimer, requestId=0, modalId=0, lastFetch=0, day=localDate()
 let locationVersion=0
 let places=[], clothing, draft, backup, confirmAction
@@ -32,6 +32,7 @@ function fail(error) {
   const msg = error.message||'操作没有完成，请重试。'
   if (modal.open && $('#error')) $('#error').textContent = msg
   else toast(msg)
+  if (modal.open && $('#error')?.textContent) $('#error').scrollIntoView({block:'nearest'})
 }
 function show(title,content) {
   modalId++
@@ -48,6 +49,7 @@ function confirmBox(title,text,button,fn) {
 function render() {
   $('nav').innerHTML = tabs.map(([id,name,i])=>act(id,name,i,s.page===id?'nav-on':'nav-off')).join('')
   $('nav .nav-on').setAttribute('aria-current','page')
+  $('#place').setAttribute('aria-label','更换地点，'+(s.locating?'正在定位':s.place.name))
   $('#place').innerHTML = icon('pin',18)+'<span>'+esc(s.locating?'正在定位…':s.place.name)+'</span>'+icon('down',15)
   $('[data-action="settings"]').innerHTML = icon('settings')
   const warn=s.storeError?'<div class="notice">暂时无法读取本地数据，请检查浏览器的网站存储权限。'+act('retryStore','重试读取')+'</div>':''
@@ -104,6 +106,7 @@ function tick() {
   if (document.hidden || s.locating) return
   if (day!==localDate()) {
     day=localDate()
+    s.plan='now'
     s.date=day
     s.yesterday=lastDay({place:cacheKey(),value:s.w})
     s.w=null
@@ -140,6 +143,7 @@ async function changePlace(place,auto=false,background=false) {
   locationVersion++
   s.locating=false
   requestId++
+  s.plan='now'
   s.period="next"
   s.expanded=false
   s.place=place
@@ -157,11 +161,13 @@ function placeList(list) {
 }
 function locationPanel() {
   cancelLocation()
-  show('更换地点',`<form id="search"><div class="actions"><input aria-label="搜索城市" name="term" required maxlength="60" placeholder="搜索城市或区县"><button class="primary">搜索</button></div></form>
+  show('更换地点',`<form id="search" novalidate><div class="actions"><input aria-label="搜索城市" aria-describedby="searchError" name="term" required maxlength="60" placeholder="搜索城市或区县"><button class="primary">搜索</button></div><p role="alert" id="searchError"></p></form>
     ${act('gps','使用当前位置','locate','wide outline')}
     <p class="hint">选择城市后会固定使用该地点。点“使用当前位置”恢复每次打开时定位，只发送近似坐标给 Open-Meteo 查询天气。</p>
-    <div id="locations"></div>`)
-  placeList([DEFAULT_PLACE,{name:'广州市',lat:23.13,lon:113.26},{name:'深圳市',lat:22.54,lon:114.06}])
+    <div id="locations" aria-live="polite"></div>`)
+  const shortcuts=[DEFAULT_PLACE,{name:'广州市',lat:23.13,lon:113.26},{name:'深圳市',lat:22.54,lon:114.06},
+    {name:'北京市',lat:39.9,lon:116.4},{name:'上海市',lat:31.23,lon:121.47},{name:'成都市',lat:30.66,lon:104.07}]
+  placeList(shortcuts)
 }
 
 const temps = w => `<div class="fields">${[['min','最低'],['max','最高'],['feels','体感']].map(([key,label])=>
@@ -191,6 +197,7 @@ function editClothing(item,fromLog=false,kind='jacket') {
       `<label><input type="radio" name="kind" value="${esc(k)}" ${k===(item?.kind||kind)?'checked':''}><span>${esc(v)}</span></label>`).join('')}
       <label><input type="radio" name="kind" value="+"><span>＋ 自定义分类</span></label></div>
       <input hidden id="newCategory" name="category" maxlength="16" aria-label="新分类名称" placeholder="分类名称，例如 羽绒服"></fieldset>
+    ${item?`<label class="archive"><input type="checkbox" name="archived" ${item.archived?'checked':''}>收纳这件衣物，暂停推荐并保留日记</label>`:''}
     <div class="actions">${item?act('removeCloth','删除衣物','','plain danger'):''}<button type="submit" class="primary">保存衣物</button></div>
   </form>`)
   preview()
@@ -203,7 +210,7 @@ async function saveCloth(form) {
   const name=form.get('name').trim()
   if (!name) throw new Error('请给这件衣物取个名字。')
   const id=clothing.id||('c'+Date.now().toString(36)+Math.random().toString(36).slice(2,9))
-  const item={id,name,kind:form.get('kind')==='+'?classification(form.get('category')):form.get('kind'),photo:clothing.photo||'',created:clothing.created||Date.now()}
+  const item={id,name,...(form.has('archived')?{archived:true}:{}),kind:form.get('kind')==='+'?classification(form.get('category')):form.get('kind'),photo:clothing.photo||'',created:clothing.created||Date.now()}
   const fromLog=clothing.fromLog
   await save('clothes',item)
   await reload()
@@ -211,6 +218,7 @@ async function saveCloth(form) {
     draft.itemIds.push(id)
     logForm()
   } else {
+    s.query=''
     go('wardrobe')
     toast('衣物已保存')
   }
@@ -299,7 +307,7 @@ function logForm() {
     ${prev.length?'<p class="notice">有衣物已移出衣柜，再次保存只保留本次选中的衣物。</p>':''}
     <div class="pick-list">${groups(s.clothes).map(({kind,list})=>`<div class="pick-title">${esc(categoriesFor(s.clothes)[kind])}</div>
     <div class="pick">${list.map(c=>`<label><input type="checkbox" name="item" value="${c.id}" ${draft.itemIds.includes(c.id)?'checked':''}>
-      <span><span class="thumb">${picture(c)}</span><span>${esc(c.name)}</span></span></label>`).join('')}</div>`).join('')}</div>
+      <span><span class="thumb">${picture(c)}</span><span>${esc(c.name)}${c.archived?'（已收纳）':''}</span></span></label>`).join('')}</div>`).join('')}</div>
     <fieldset><legend>穿着感受</legend><div class="choices">${Object.entries(feelings).map(([k,label])=>
       `<label><input type="radio" required name="feel" value="${k}" ${k===draft.feeling?'checked':''}><span>${label}</span></label>`).join('')}</div></fieldset>
     <label>备注（选填）<input name="note" placeholder="例如 早上出门刚好，下午有点热" maxlength="160" value="${esc(draft.note)}"></label>
@@ -318,6 +326,7 @@ async function saveLog(form) {
   if (l.date!==draft.date) throw new Error('日期刚刚改变，请确认温度后重新保存。')
   const items=l.itemIds.map(id=>{const {name,kind}=find(id);return {id,name,kind}})
   await save('logs',{...l,id:l.date,items,weather:temperatures(form),origin:draft.origin||'manual'})
+  s.journal=s.feelFilter=''
   await reload('穿搭已保存')
   go('diary')
 }
@@ -331,6 +340,7 @@ function settingsPanel() {
   show('设置与数据',`<div class="data-summary"><small>${esc(storageLabel())}</small>
     <h3>${s.storeError?'本地存储当前不可用':s.clothes.length+' 件衣物 · '+s.logs.length+' 天记录'}</h3>
     <p>衣物和日记在点击保存后写入此浏览器。不同设备、浏览器和打开地址各有一份数据。</p></div>
+    <p class="hint" id="capacity"></p>
     <h3>找回以前的记录</h3>
     <p class="hint">如果之前用的是在线版，请在原设备和浏览器打开原网址。如果之前用的是单文件版，请在原浏览器打开当时使用的 HTML 文件。在能看到记录的页面导出备份，再回这里导入。请先保留旧页面，别清除网站数据。</p>
     ${s.storeError?act('retryStore','重试读取','','primary wide'):`
@@ -340,9 +350,14 @@ function settingsPanel() {
     ${supports?'<div id="keepData"></div>':''}`}
     ${act('demo','体验推荐','','plain demo')}
     <details><summary>推荐依据与天气来源</summary>
-      <p>已有 3 天历史记录后，从体感相差不超过 4℃、评价合适且衣物齐全的搭配中选择。体感、最低温、最高温各占 60%、20%、20%，最多展示 3 套。</p>
+      <p>已有 3 天历史记录后，从体感相差不超过 4℃、评价合适且衣物齐全的搭配中选择。体感、最低温、最高温各占 60%、20%、20%，最多展示 3 套。收纳的衣物不参与推荐。</p>
+      <p>白天按当地 08:00 至 20:00 之前各整点平均体感选衣。怕冷按低 2℃ 选衣，怕热按高 2℃ 选衣，低于 5℃ 时不减保暖层。仅基础建议使用此调整，历史匹配采用实际体感。若同一套搭配在更接近的温度下曾偏冷或偏热，会额外提醒。</p>
       <p class="hint">天气与地名查询由 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> 提供，地点数据来自 GeoNames。非预设城市会发送地名，使用定位时只保存近似坐标。</p>
     </details>`)
+  const capacity=$('#capacity')
+  if (navigator.storage?.estimate) navigator.storage.estimate().then(({usage})=>{
+    if(Number.isFinite(usage)) capacity.textContent='此网站在浏览器中约占 '+(usage/1048576).toFixed(1)+' MB（含缓存）。'
+  }).catch(()=>{})
   const slot=$('#keepData')
   if (slot) navigator.storage.persisted().then(ok=>{
     slot.innerHTML=ok?'<p class="hint">浏览器已开启持久存储。主动清理或换设备仍需备份。</p>'
@@ -400,6 +415,7 @@ const actions={
   keep:requestPersistence, retryStore:()=>location.reload(), demo:previewMatches,
   logDate:v=>{if(v!==draft.date) changeLogDate($('#log'),v)},
   resetWeather:()=>fillLog($('#log'),true),
+  plan:v=>{s.plan=v;render()},
   hours:v=>switchPeriod(v,s.expanded),
   expand:()=>switchPeriod(s.period,!s.expanded),
   close:()=>modal.close(), confirm:()=>confirmAction(),
@@ -440,6 +456,28 @@ document.addEventListener('click',async event=>{
   b.disabled=true
   try {await actions[a](b.dataset.value,b)} catch(e) {fail(e)} finally {b.disabled=false}
 })
+main.addEventListener('change',event=>{
+  const key=event.target.dataset.choice, value=event.target.value
+  if (key==='comfort' && Object.hasOwn(comfortLabels,value)) {
+    s.comfort=value
+    setPref('comfort',value).catch(fail)
+  } else if (key==='feelFilter') s.feelFilter=value
+  else return
+  render()
+  $('select[data-choice="'+key+'"]')?.focus({preventScroll:true})
+})
+// 复用正在输入的节点，保留中文输入法组合状态和光标。
+main.addEventListener('input',event=>{
+  const input=event.target, key=input.dataset.search
+  if (!['query','journal'].includes(key)) return
+  s[key]=input.value
+  const next=document.createElement('template')
+  next.innerHTML=pages[s.page](s)
+  const old=main.querySelectorAll('.shelf,.diary,.no-results')
+  old.forEach(n=>n.remove())
+  for(const section of next.content.querySelectorAll('.shelf,.diary,.no-results'))
+    main.insertBefore(section,main.querySelector('.backup-line'))
+})
 panel.addEventListener('submit',async event=>{
   event.preventDefault()
   const el=event.target, form=new FormData(el), b=el.querySelector('button:not([type="button"])')
@@ -447,6 +485,11 @@ panel.addEventListener('submit',async event=>{
   $('#error').textContent=''
   try {
     if (el.id==='search') {
+      if (!form.get('term').trim()) {
+        $('#searchError').textContent='请先输入城市或区县名称。'
+        el.elements.term.focus()
+        return
+      }
       $('#locations').textContent='正在搜索…'
       const list=await searchPlaces(form.get('term'))
       if (el.isConnected) placeList(list)
@@ -456,6 +499,7 @@ panel.addEventListener('submit',async event=>{
       requestId++
       s.loading=false
       s.error=''
+      s.plan="now"
       s.w={...temp,date:s.date,updatedAt:Date.now(),manual:true}
       modal.close()
       render()
@@ -469,6 +513,7 @@ panel.addEventListener('submit',async event=>{
 })
 panel.addEventListener('input',event=>{
   const el=event.target
+  if (el.form?.id==='search') $('#searchError').textContent=''
   if (el.form?.id!=='log') return
   if (['min','max','feels'].includes(el.name)) {
     filling.cancel()
@@ -522,6 +567,7 @@ async function start() {
     const {clothes,logs,prefs}=await loadAll()
     s.clothes=clothes
     s.logs=logs
+    s.comfort=Object.hasOwn(comfortLabels,prefs.comfort)?prefs.comfort:'normal'
     s.style=Object.hasOwn(styles,prefs.style)?prefs.style:'neutral'
     s.place=labelPosition(prefs.place||DEFAULT_PLACE)
     const cached=prefs.weather

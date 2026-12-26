@@ -136,6 +136,7 @@ function hourlyData(data) {
     const rain = h.precipitation_probability?.[i], feels = h.apparent_temperature?.[i]
     rows.push({time, temp, code, summary:describe(code), isDay: daylight(h.is_day?.[i]),
       current: time.slice(0,13) === hour, upcoming: time.slice(0,13) >= hour,
+      wind: h.wind_speed_10m?.[i] ?? null,
       rain: Number.isFinite(rain) && rain >= 0 && rain <= 100 ? rain : null,
       feels: Number.isFinite(feels) ? feels : null})
   }
@@ -147,7 +148,7 @@ export async function forecast(place) {
   const data = await request('https://api.open-meteo.com/v1/forecast', {
     latitude: place.lat, longitude: place.lon,
     current: 'temperature_2m,apparent_temperature,weather_code,is_day',
-    hourly: 'temperature_2m,apparent_temperature,weather_code,precipitation_probability,is_day',
+    hourly: 'temperature_2m,apparent_temperature,weather_code,precipitation_probability,is_day,wind_speed_10m',
     past_days: 1, daily: 'temperature_2m_min,temperature_2m_max,apparent_temperature_mean', timezone: 'auto', forecast_days: 2,
   }, '天气服务');
   const days = data?.daily

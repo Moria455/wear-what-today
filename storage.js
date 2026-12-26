@@ -67,7 +67,7 @@ export function validateBackup(data, kinds) {
   }
   const clothes = data.clothes.map(c => {
     if (c?.photo && !/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(c.photo)) bad()
-    return {...item(c),photo:c.photo ? String(c.photo) : '',created:Number(c.created)||0}
+    return {...item(c),...(c.archived===true?{archived:true}:{}),photo:c.photo ? String(c.photo) : '',created:Number(c.created)||0}
   })
   const logs = data.logs.map(l => {
     const w = l?.weather

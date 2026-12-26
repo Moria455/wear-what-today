@@ -22,7 +22,7 @@ export function conditionIcon(code, isDay, size=30) {
   return '<svg class="condition" width="'+size+'" height="'+size+'" viewBox="0 0 56 54" aria-hidden="true">'+sky+'</svg>'
 }
 
-const degrees = value => Math.round(value)+'°'
+export const degrees = value => Math.round(value)+'℃'
 function byHour(w, range) {
   const rows=w?.hourly || []
   if (range==='today') return rows.filter(h=>h.time.startsWith(w.date))
