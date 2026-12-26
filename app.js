@@ -1,3 +1,4 @@
+import { cutout } from './cutout.js'
 import { garment } from './wardrobe-art.js'
 import { requestTemperatures, matchKey, previousDate, priorWeather } from './backfill.js'
 import { recommend, styles, comfortLabels } from './recommend.js'
@@ -179,19 +180,23 @@ function temperatures(form) {
 }
 function manualPanel() {
   cancelLocation()
-  show('手填今日温度',`<p class="hint">${esc(s.place.name)} · ${s.date}。可以照着 iPhone「天气」填写，系统按这里的体感推荐。当天保留手填值，点击“联网更新”恢复实时和逐小时预报。</p>
+  show('手填今日温度',`<p class="hint">${esc(s.place.name)} · ${s.date}。可参考手机天气应用填写。系统会根据你填写的体感温度推荐穿搭。手填数据当天有效，点击“联网更新”可恢复实时天气和逐小时预报。</p>
     <form id="manual">
     <label>当前气温 ℃（选填）<input type="number" name="temp" step="0.1" min="-100" max="100" placeholder="不填时显示体感温度" value="${s.w?.temp??''}"></label>
     ${temps(s.w)}<button class="primary wide">查看穿搭建议</button></form>`)
 }
 
 function editClothing(item,fromLog=false,kind='jacket') {
-  clothing = {...item,fromLog}
+  clothing = {...item,fromLog,original:item?.photo||''}
   show(item?'编辑衣物':'添加衣物',`<form id="garment">
     <div class="upload"><div class="thumb" id="preview"></div><div>
       <label class="outline file">${icon('photo')} 选择照片<input type="file" id="image" accept="image/*"></label>
-      <small>照片只在本机保存，可选填</small>
+      <label class="outline file camera">拍照<input type="file" id="camera" accept="image/*" capture="environment"></label>
       ${act('clearPhoto','移除照片','','plain danger')}</div></div>
+    <div class="photo-tools">
+      <div id="photoButtons" hidden></div>
+      <small role="status" id="photoHint"></small>
+    </div>
     <label>衣物名称<input name="name" required maxlength="40" value="${esc(item?.name)}" placeholder="为这件衣物取个名字"></label>
     <fieldset><legend>分类</legend><div class="choices">${Object.entries(categoriesFor(s.clothes)).map(([k,v])=>
       `<label><input type="radio" name="kind" value="${esc(k)}" ${k===(item?.kind||kind)?'checked':''}><span>${esc(v)}</span></label>`).join('')}
@@ -202,9 +207,44 @@ function editClothing(item,fromLog=false,kind='jacket') {
   </form>`)
   preview()
 }
-function preview() {
-  $('#preview').innerHTML=picture({kind:$('#garment').elements.kind.value,photo:clothing.photo})
-  $('[data-action="clearPhoto"]').hidden=!clothing.photo
+modal.addEventListener('close',()=>{
+  if (!modal.open) {
+    clothing?.job?.abort()
+    clothing=null
+  }
+})
+
+function preview(message='') {
+  const {photo,job,processed}=clothing
+  $('#preview').innerHTML=picture({photo})
+  $('[data-action="clearPhoto"]').hidden=!photo || !!job
+  $('#image').disabled=$('#camera').disabled=$('#garment button[type="submit"]').disabled=!!job
+  const bar=$('#photoButtons')
+  bar.hidden=!photo
+  if (job) bar.innerHTML=act('cancelCut','取消抠图','','outline')
+  else if (processed) {
+    bar.innerHTML=['原图','抠图'].map((name,i)=>`<button type="button" data-action="choosePhoto" data-value="${i}" aria-pressed="${(processed===photo)===!!i}">${name}</button>`).join('')
+  } else bar.innerHTML=act('cut','智能抠图','sparkle','outline')
+  $('#photoHint').textContent=message || (processed?'已自动居中，可切换对比。只保存当前选中的图片。':
+    photo?'本机去背景并自动居中，首次需加载约 7.5 MB。单件衣物平铺效果更好。':'照片选填，仅保存在当前浏览器。')
+}
+
+async function removeBackground() {
+  const current=clothing, job=new AbortController()
+  current.job=job
+  preview('正在本机抠图，首次加载可能需要一些时间…')
+  try {
+    const result=await cutout(current.original,job.signal)
+    if (!job.signal.aborted) current.photo=current.processed=result
+  } catch (err) {
+    if (!job.signal.aborted) current.message='未能完成抠图，原图已保留。可检查网络、换简单背景重试，或直接保存。'
+  } finally {
+    if (current.job===job && current===clothing && modal.open && $('#garment')) {
+      current.job=null
+      preview(current.message)
+      current.message=''
+    }
+  }
 }
 async function saveCloth(form) {
   const name=form.get('name').trim()
@@ -456,7 +496,10 @@ const actions={
     if ($('#log')) Object.assign(draft,readLog(new FormData($('#log'))))
     editClothing(null,true)
   },
-  clearPhoto:()=>{clothing.photo='';$('#image').value='';preview()},
+  cut:removeBackground,
+  cancelCut:()=>{clothing.job?.abort();clothing.job=null;preview('已保留原图。')},
+  choosePhoto:v=>{clothing.photo=v==='1'?clothing.processed:clothing.original;preview()},
+  clearPhoto:()=>{clothing.photo=clothing.original=clothing.processed='';preview()},
   removeCloth:()=>confirmBox('删除这件衣物？','将删除本机照片，保留日记中的衣物名称，相关搭配不再参与推荐。','删除衣物',
     async()=>{await remove('clothes',clothing.id);await reload('衣物已删除')}),
   copyOutfit,
@@ -567,14 +610,20 @@ panel.addEventListener('change',async event=>{
     }
     if (!el.files?.[0]) return
     const file=el.files[0]
-    if (el.id==='image') {
-      const submit=$('#garment button[type="submit"]')
-      submit.disabled=true
-      el.disabled=true
+    if (el.id==='image' || el.id==='camera') {
+      const current=clothing
+      el.value=''
+      const controls=[...el.form.querySelectorAll('button,input[type="file"]')]
+      controls.forEach(b=>b.disabled=true)
+      $('#error').textContent=''
       try {
         const result=await photo(file)
-        if (el.isConnected) {clothing.photo=result; preview()}
-      } finally {submit.disabled=false;el.disabled=false}
+        if (el.isConnected && current===clothing && modal.open) {
+          current.photo=current.original=result
+          current.processed=''
+          preview()
+        }
+      } finally {controls.forEach(b=>b.disabled=false)}
     } else if (el.id==='import') {
       let data
       try {data=JSON.parse(await file.text())} catch {throw new Error('无法打开文件，请选择 JSON 备份。')}

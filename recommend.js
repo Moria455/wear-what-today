@@ -5,8 +5,10 @@ export const styles = {neutral:'通用',men:'男装',women:'女装'}
 const layers = [
   [28, '透气短袖 + 短裤', ['tee','shorts'], '选宽松、易干的面料，户外注意遮阳。'],
   [23, '短袖 + 薄长裤', ['tee','pants'], '室外以透气为主，长时间待在空调房可带件薄衬衫。'],
-  [18, '长袖衫 + 长裤', ['shirt','pants'], '早晚出门可以带一件轻薄外套。'],
+  [18, '长袖衫 + 长裤', ['shirt','pants'], '长袖选透气的棉衬衫或薄打底衫。'],
+  [15, '长袖衫 + 薄外套 + 长裤', ['shirt','jacket','pants'], '外搭选轻便的开衫或薄夹克，进室内方便脱下。'],
   [12, '针织衫 + 外套 + 长裤', ['sweater','jacket','pants'], '内搭薄打底衫，外套选挡风、方便穿脱的款式。'],
+  [10, '毛衣 + 防风外套 + 长裤', ['sweater','jacket','pants'], '内搭长袖，选密织长裤，户外久坐可加一件马甲。'],
   [5, '毛衣 + 防风厚外套 + 厚长裤', ['sweater','jacket','warmPants'], '里面加长袖打底，早晚在户外可换轻薄羽绒服。'],
   [0, '毛衣 + 羽绒服 + 加绒裤', ['sweater','puffer','warmPants'], '贴身穿保暖打底，外出加围巾、手套和保暖鞋。'],
   [-10, '抓绒衫 + 厚羽绒服 + 保暖裤', ['sweater','puffer','warmPants'], '上下身都加保暖打底，外层挡风。戴帽子、围巾和手套，穿厚袜和保暖靴。'],
@@ -15,12 +17,12 @@ const layers = [
 const variants = {
   men: {
     28:['短袖 T 恤 + 运动短裤'],23:['短袖 T 恤 + 薄休闲裤'],
-    18:['长袖衬衫 + 直筒长裤'],12:['针织衫 + 防风夹克 + 长裤'],
+    18:['长袖衬衫 + 直筒长裤'],15:['长袖衫 + 薄夹克 + 长裤'],12:['针织衫 + 防风夹克 + 长裤'],
     5:['毛衣 + 加厚夹克 + 厚长裤']
   },
   women: {
     28:['短袖连衣裙 + 透气鞋',['dress','shoes']],23:['短袖衫 + 薄阔腿裤'],
-    18:['长袖衬衫 + 直筒长裤'],12:['针织衫 + 短外套 + 长裤'],
+    18:['长袖衬衫 + 直筒长裤'],15:['长袖衫 + 薄开衫 + 长裤'],12:['针织衫 + 短外套 + 长裤'],
     5:['毛衣 + 羊毛大衣 + 厚长裤',['sweater','coat','warmPants']]
   }
 }
@@ -60,28 +62,54 @@ function conditionsFor(hours) {
 const snowCode=code=>[71,73,75,77,85,86].includes(code)
 const rainCode=code=>(code>=51 && code<=67) || (code>=80 && code<=82) || code>=95
 
-export function advice({ feels, min, max, code, rain, wind, wet, snowy, low } = {}, style = "neutral", comfort="normal") {
+// 分层思路参考 https://news.weather.com.cn/2024/03/3714739.shtml
+// 体感已考虑部分气象影响。风雨只影响面料与防护，不再扣减温度。
+function dressingTemp(t, comfort) {
+  if (comfort==='cold') return t-2
+  if (comfort==='hot' && t>=5) return t+2
+  return t
+}
+function extraLayer(t) {
+  if (t<0) return '加保暖打底，外穿厚羽绒服，配帽子和手套'
+  if (t<5) return '穿毛衣和羽绒服，下身加保暖层'
+  if (t<10) return '穿毛衣和防风厚外套'
+  if (t<15) return '加针织衫和防风外套'
+  if (t<18) return '带一件薄外套'
+  return '备一件长袖衬衫'
+}
+const outfitAt=t=>layers.find(([threshold])=>t>=threshold)
+export function advice({ feels, min, max, code, rain, wind, wet, snowy, low, high } = {}, style = "neutral", comfort="normal") {
   if (!Number.isFinite(feels)) {
-    return { title: '等待天气信息', detail: '获取天气或手动填写温度后查看建议。', items: [] };
+    return {title:'等待天气信息', detail:'获取天气或手动填写温度后查看建议。', items:[]}
   }
-  // 偏好仅调整基础建议。严寒不因怕热而降低保暖档位。
-  const adjusted=feels+(comfort==='cold'?-2:comfort==='hot' && feels>=5?2:0)
-  const [band, baseTitle, baseItems, tip] = layers.find(([threshold]) => adjusted >= threshold);
-  const [title=baseTitle,items=baseItems] = variants[style]?.[band] ?? []
-  const notes = [tip];
-  if (Number.isFinite(min) && Number.isFinite(max) && diff(max, min) >= 10) {
-    notes.push('昼夜温差大，分层穿搭方便增减。');
+  const adjusted=dressingTemp(feels,comfort)
+  const [band,baseTitle,baseItems,tip]=outfitAt(adjusted)
+  const [title=baseTitle,items=baseItems]=variants[style]?.[band] ?? []
+  let preference=''
+  if (adjusted!==feels) {
+    preference='按 '+Number(adjusted.toFixed(1))+'℃ 选衣'+(outfitAt(feels)[0]===band?'，仍在同一穿衣区间。':'。')
+  } else if (comfort==='hot') preference='体感低于 5℃，怕热也保留保暖层。'
+
+  const notes=[tip]
+  const wide=Number.isFinite(min) && Number.isFinite(max) && diff(max,min)>=10
+  const coldest=Number.isFinite(low)?dressingTemp(low,comfort):null
+  if (coldest!==null && coldest<23 && feels-low>=3 && outfitAt(coldest)[0]<band) {
+    notes.push((wide?'昼夜温差大，':'')+'较凉时体感约 '+Math.round(low)+'℃，建议'+extraLayer(coldest)+'。')
+  } else if (wide) {
+    notes.push('昼夜温差大，早晚出门留意逐小时预报。')
   }
-  if (snowy || snowCode(code)) {
-    notes.push('雪天外层注意防水，鞋底要防滑。');
-  } else if (rain>=60) {
-    notes.push('时段内降水概率最高 '+rain+'%，带伞并选耐水的鞋。')
-  } else if (wet || rainCode(code)) {
-    notes.push('雨天出门带伞，选耐水的鞋。');
+  if (Number.isFinite(high) && high-feels>=4 && band<18 && high>=18) {
+    notes.push('回暖时体感约 '+Math.round(high)+'℃，可脱下外层。')
   }
-  if (wind>=30) notes.push('风较大，外层尽量选防风款。')
-  if (low<=feels-5) notes.push('较冷时段体感约 '+Math.round(low)+'℃，出门前留意逐小时预报。')
-  return { title, detail: notes.join(''), items: [...items] };
+  const snow=snowy || snowCode(code)
+  const rainy=wet || rainCode(code) || rain>=60
+  if (snow) notes.push('雪天选防水外层和防滑保暖鞋。')
+  else if (rainy) {
+    const forecast=rain>=60?'时段内降水概率最高 '+rain+'%，':'有雨，'
+    notes.push(forecast+(wind>=30?'备好带帽防水外套，带伞时留意阵风。':'带伞并选耐水的鞋。'))
+  }
+  if (wind>=30) notes.push('风较大，'+(band<15?'外层选防风款，收紧袖口。':'可带轻便防风衣。'))
+  return {title,detail:notes.join(''),items:[...items],preference}
 }
 
 function validWeather(w) {

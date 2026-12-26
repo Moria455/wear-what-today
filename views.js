@@ -53,7 +53,8 @@ function suggestion({w,example,style="neutral",comfort="normal"}) {
     <div class="style-switch" role="group" aria-label="基础穿搭偏好">${Object.entries(styles).map(([id,label])=>
       `<button type="button" data-action="style" data-value="${id}" aria-pressed="${style===id}">${label}</button>`).join('')}</div>
     <label class="comfort">体感偏好<select data-choice="comfort">${Object.entries(comfortLabels).map(([id,label])=>
-      `<option value="${id}" ${comfort===id?'selected':''}>${label}${id==='cold'?' · 按低 2℃ 选衣':id==='hot'?' · 按高 2℃ 选衣':''}</option>`).join('')}</select></label>
+      `<option value="${id}" ${comfort===id?'selected':''}>${label}</option>`).join('')}</select></label>
+    ${rec.preference?`<small class="pref-note" role="status">${rec.preference}</small>`:''}
     ${sample ? `<div class="samples">${[8,15,21,25,30].map(t=>act('sample',t+'℃','',t===example?'chip active':'chip',t)).join('')}</div>`:''}
     <div class="looks">${rec.items.map(k=>`<div>${garment(k)}</div>`).join('')}</div>
     <h3>${rec.title}</h3><p>${rec.detail}</p>

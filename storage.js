@@ -1,3 +1,4 @@
+import { centered } from './cutout.js'
 // 只存储在当前浏览器。一次操作只写受影响的条目。
 const names = ['clothes', 'logs', 'prefs']
 let connection
@@ -43,10 +44,10 @@ export async function photo(file) {
     canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio))
     canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio))
     const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0,0,canvas.width,canvas.height)
     ctx.drawImage(image,0,0,canvas.width,canvas.height)
-    return canvas.toDataURL('image/jpeg', .82)
+    const data=ctx.getImageData(0,0,canvas.width,canvas.height).data
+    if (data.some((v,i)=>i%4===3 && v<255)) return centered(ctx)
+    return canvas.toDataURL('image/jpeg', .88)
   } catch {
     throw new Error('无法读取照片，请换一张 JPG、PNG 或 WebP 图片。')
   } finally {
@@ -66,7 +67,7 @@ export function validateBackup(data, kinds) {
     return {id:c.id, name:c.name, kind:c.kind}
   }
   const clothes = data.clothes.map(c => {
-    if (c?.photo && !/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(c.photo)) bad()
+    if (c?.photo && !/^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(c.photo)) bad()
     return {...item(c),...(c.archived===true?{archived:true}:{}),photo:c.photo ? String(c.photo) : '',created:Number(c.created)||0}
   })
   const logs = data.logs.map(l => {
