@@ -32,7 +32,7 @@ function diff(a, b) {
 
 export const comfortLabels = {normal:'正常', cold:'怕冷', hot:'怕热'}
 
-// 时间取预报所在地。规划明天时沿用今天作为日记截止日期，防止今天提前计入三天。
+// date 是预报所在地的今天，forecastDate 是要穿这套衣服的日期。
 export function planWeather(w, period='now') {
   if (!w || w.manual || !w.hourly?.length) return period==='now' ? w : null
   const hours=w.hourly
@@ -88,10 +88,15 @@ function validWeather(w) {
   return w && [w.feels, w.min, w.max].every(Number.isFinite) && w.min <= w.max;
 }
 
+// 只参考穿搭目标日期之前的实际日记。搭配筛选和冷暖提醒共用同一范围。
+function canReference(log, weather) {
+  return log.date && log.date <= weather.date && log.date < (weather.forecastDate ?? weather.date);
+}
+
 export function recommend(weather, logs, clothes) {
   // 本地日期均采用 YYYY-MM-DD，避免转换 UTC 引起跨天。
-  const past = logs.filter(log => log.date && log.date < weather?.date);
-  const days = new Set(past.map(log => log.date)).size;
+  const recorded = logs.filter(log => log.date && log.date <= weather?.date);
+  const days = new Set(recorded.map(log => log.date)).size;
   const matches = [];
   if (days < 3) return { days, matches };
   if (!validWeather(weather)) return { days, matches, reason:'weather' };
@@ -100,7 +105,8 @@ export function recommend(weather, logs, clothes) {
   const candidates = [];
   // 跟随同一次筛选记录进展，避免界面自行重算匹配条件。
   let hasFit=false, hasWeather=false, hasAvailable=false;
-  for (const log of past) {
+  for (const log of recorded) {
+    if (!canReference(log, weather)) continue;
     if (log.feeling !== 'fit') continue;
     hasFit=true;
     if (!validWeather(log.weather)) continue;
@@ -133,7 +139,7 @@ export function recommend(weather, logs, clothes) {
 // 仅提示同一套衣物在更接近目标温度时的不适体验，不把负面记录当成推荐。
 export function caution(weather, match, logs) {
   const distance=log=>diff(log.weather.feels,weather.feels)
-  return logs.filter(l=>l.date<weather.date && ['cold','hot'].includes(l.feeling)
+  return logs.filter(l=>canReference(l,weather) && ['cold','hot'].includes(l.feeling)
     && validWeather(l.weather) && l.itemIds.length===match.itemIds.length
     && l.itemIds.every(id=>match.itemIds.includes(id)) && distance(l)<=4
     && (l.feeling==='cold'?weather.feels<=l.weather.feels:weather.feels>=l.weather.feels)

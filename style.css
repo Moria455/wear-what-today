@@ -389,3 +389,10 @@ dialog{scroll-padding-block:78px 88px}
 
 #searchError:empty{display:none}
 #searchError{color:var(--dim);font-size:.92rem}
+
+.reuse-picker{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.reuse-dates,.reuse-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem}
+.reuse-dates button{font-size:.9rem;padding:6px 11px;min-height:38px}
+#outfitDate{width:100%;min-width:0;font-size:1rem;text-overflow:ellipsis}
+.reuse-status{color:var(--dim);line-height:1.6}
+.reuse-status span{flex:1;overflow-wrap:anywhere}

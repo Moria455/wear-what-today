@@ -76,8 +76,8 @@ function personal({w,logs,clothes,date,plan,storeError,loading,locating}) {
     const recorded=saved.has(date)
     let missing=previousDate(date)
     while (saved.has(missing)) missing=previousDate(missing)
-    const headline=days===0 && !recorded?'开始记录，解锁你的穿搭推荐':`还差 ${3-days} 天解锁专属推荐`
-    const hint=recorded?'今天的记录明天计入。':'只统计今天以前的记录。'
+    const headline=days===0?'开始记录，解锁你的穿搭推荐':`还差 ${3-days} 天解锁专属推荐`
+    const hint=recorded?'今天已计入进度。':'今天保存也算一天。'
     return card(`已记录 ${days}/3 天`,`<div class="history-start">
       <div class="day-meter" aria-hidden="true">${[1,2,3].map(n=>`<i class="${n<=days?'filled':''}"></i>`).join('')}</div>
       <h3>${headline}</h3>
@@ -86,17 +86,19 @@ function personal({w,logs,clothes,date,plan,storeError,loading,locating}) {
         ${act('editLog','补记往日','','plain',missing)}</div>
     </div>`)
   }
+  const progress=days===3?'已记录 3/3 天':`已记录 ${days} 天`
+  const scope=plan==='tomorrow'?'截至今天':'今天以前'
   if (!matches.length) {
     const info={
       weather:['等待天气数据',loading||locating?'获取天气后会自动匹配你的穿搭。':'刷新天气或手填温度后，就能匹配你的穿搭。'],
-      feeling:['还没有标为“合适”的穿搭','已记录的偏冷或偏热搭配不会直接推荐。'],
+      feeling:[scope+'还没有标为“合适”的穿搭',plan==='tomorrow'?'偏冷或偏热的搭配不会直接推荐。':'今天的搭配可用于明天的推荐。'],
       incomplete:['历史穿搭缺少温度','在日记里补全合适搭配的高低温和体感温度。'],
       unavailable:['搭配里的衣物暂不可用','合适的搭配中有衣物已收纳或移出衣柜。取消收纳后可以重新匹配。'],
       temperature:['暂无相似气温下的合适穿搭',`当前选择的体感约 ${degrees(w?.feels)}，与可用搭配的体感相差都超过了 4℃。`]
     }[reason]
     const link=reason==='unavailable'?act('wardrobe','查看衣柜','shirt','outline'):
       reason==='weather' && !loading && !locating?act('manual','手填温度','edit','outline'):act('diary','查看日记','book','outline')
-    return card(`已记录 ${days} 天`,`<div class="history-start"><h3>${info[0]}</h3><p>${info[1]}</p>
+    return card(progress,`<div class="history-start"><h3>${info[0]}</h3><p>${info[1]}</p>
       <div class="history-links">${link}</div></div>`)
   }
   const html = matches.map(l=>`<div class="match">
@@ -104,7 +106,28 @@ function personal({w,logs,clothes,date,plan,storeError,loading,locating}) {
       <h3>${l.items.map(i=>esc(i.name)).join(' · ')}</h3>
       <p>${esc(l.date)} · ${l.origin==='average'?'日均体感':'体感'} ${degrees(l.weather.feels)} · 合适<br>与${plan==="tomorrow"?"明天":"今天"}相差 ${degrees(Math.abs(Math.round(w.feels)-Math.round(l.weather.feels)))}</p>
       ${feedback(w,l,logs)}${plan==='tomorrow'?'':act('reuse','今天穿这套','check','outline',l.id)}</div>`).join('')
-  return card(`匹配到 ${matches.length} 套`,html)
+  return card(`${progress} · 匹配到 ${matches.length} 套`,html)
+}
+
+// 日记只复用单品。晚上气温变化后仍可按日期找回早上看到的搭配。
+export function outfitShortcuts({date,logs,clothes,w,plan}) {
+  const available=new Map(clothes.filter(c=>!c.archived).map(c=>[c.id,c.name]))
+  const past=logs.filter(l=>l.date<date && l.itemIds.length && l.itemIds.every(id=>available.has(id)))
+    .sort((a,b)=>b.date.localeCompare(a.date))
+  if (!past.length) return ''
+  const target=(plan==='day' && planWeather(w,'day')) || w
+  const {matches}=recommend(target||{date},logs,clothes)
+  const names=l=>l.itemIds.map(id=>esc(available.get(id))).join(' + ')
+  const buttons=matches.map(l=>`<button type="button" class="outline" data-action="copyOutfit" data-value="${esc(l.date)}"
+    aria-label="使用 ${esc(l.date)} 的推荐穿搭，${names(l)}">${shortDate(l.date)}${l.date.slice(0,4)===date.slice(0,4)?'':'（'+l.date.slice(0,4)+'）'}</button>`).join('')
+  return `<div class="reuse-picker">
+    ${buttons?`<div class="reuse-dates"><b>今日推荐</b>${buttons}</div>`:''}
+    <select aria-label="按日期套用往日穿搭" id="outfitDate">
+      <option value="">按日期套用往日穿搭（可选）</option>
+      ${past.map(l=>`<option value="${esc(l.date)}">${esc(l.date)} · ${names(l)}</option>`).join('')}
+    </select>
+    <div class="reuse-status" hidden><span role="status"></span>${act('undoOutfit','撤销')}</div>
+  </div>`
 }
 
 export function today(s) {

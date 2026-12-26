@@ -3,7 +3,7 @@ import { requestTemperatures, matchKey, previousDate, priorWeather } from './bac
 import { recommend, styles, comfortLabels } from './recommend.js'
 import { DEFAULT_PLACE, searchPlaces, shouldLocate, locate, labelPosition, forecast, resolvePlace, weatherOnDate } from './weather.js'
 import { icon } from './icons.js'
-import { today, wardrobe, diary, esc, act, types, feelings, picture, groups, classification, categoriesFor } from './views.js'
+import { today, wardrobe, diary, outfitShortcuts, esc, act, types, feelings, picture, groups, classification, categoriesFor } from './views.js'
 import { loadAll, save, setPref, remove, photo, restore, validateBackup, mergePlan } from './storage.js'
 
 const $ = q => document.querySelector(q)
@@ -293,6 +293,22 @@ function openLog(date=s.date, reuse) {
     feeling:old?.feeling||'', note:old?.note||'', itemIds:[...(reuse?.itemIds||old?.itemIds||[])]}
   logForm()
 }
+function setItems(ids) {
+  const selected=new Set(ids)
+  for (const input of $('#log').querySelectorAll('input[name=item]')) input.checked=selected.has(input.value)
+}
+function copyOutfit(date) {
+  const log=logAt(date), form=$('#log')
+  if (!log || date>=s.date || form.elements.date.value!==s.date ||
+      !log.itemIds.every(id=>find(id) && !find(id).archived)) {
+    throw new Error('这套搭配当前不可用，请重新选择。')
+  }
+  draft.beforeCopy=new FormData(form).getAll('item')
+  setItems(log.itemIds)
+  const status=$('.reuse-status')
+  status.hidden=false
+  status.querySelector('span').textContent='已选 '+date+' 的衣物 · '+log.itemIds.map(id=>find(id).name).join(' + ')
+}
 function logForm() {
   const prev=draft.itemIds.filter(id=>!find(id))
   show(draft.id?'编辑穿搭':'记录穿搭',`<form id="log">
@@ -304,6 +320,7 @@ function logForm() {
     <p class="hint" data-weather-hint aria-live="polite">${draft.origin==='average'?'体感为当天平均值，可手动修改。':draft.id?'已保留原记录的温度。':draft.origin==='manual'?'已使用手填温度。':'已使用首页温度，补记时按日期和城市自动匹配。'}</p>
     ${temps(draft.weather)}
     <div class="card-heading"><b>选择衣物</b>${act('addInLog',s.clothes.length?'再添一件':'添加第一件衣物','plus')}</div>
+    ${draft.date===s.date?outfitShortcuts(s):''}
     ${prev.length?'<p class="notice">有衣物已移出衣柜，再次保存只保留本次选中的衣物。</p>':''}
     <div class="pick-list">${groups(s.clothes).map(({kind,list})=>`<div class="pick-title">${esc(categoriesFor(s.clothes)[kind])}</div>
     <div class="pick">${list.map(c=>`<label><input type="checkbox" name="item" value="${c.id}" ${draft.itemIds.includes(c.id)?'checked':''}>
@@ -350,7 +367,7 @@ function settingsPanel() {
     ${supports?'<div id="keepData"></div>':''}`}
     ${act('demo','体验推荐','','plain demo')}
     <details><summary>推荐依据与天气来源</summary>
-      <p>已有 3 天历史记录后，从体感相差不超过 4℃、评价合适且衣物齐全的搭配中选择。体感、最低温、最高温各占 60%、20%、20%，最多展示 3 套。收纳的衣物不参与推荐。</p>
+      <p>记录 3 个不同日期即可解锁，今天保存后立即计入。推荐今天时只参考昨天及更早的记录，推荐明天时也参考今天。系统从体感相差不超过 4℃、评价合适且衣物齐全的搭配中选择。体感、最低温、最高温各占 60%、20%、20%，最多展示 3 套。收纳的衣物不参与推荐。</p>
       <p>白天按当地 08:00 至 20:00 之前各整点平均体感选衣。怕冷按低 2℃ 选衣，怕热按高 2℃ 选衣，低于 5℃ 时不减保暖层。仅基础建议使用此调整，历史匹配采用实际体感。若同一套搭配在更接近的温度下曾偏冷或偏热，会额外提醒。</p>
       <p class="hint">天气与地名查询由 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> 提供，地点数据来自 GeoNames。非预设城市会发送地名，使用定位时只保存近似坐标。</p>
     </details>`)
@@ -442,6 +459,11 @@ const actions={
   clearPhoto:()=>{clothing.photo='';$('#image').value='';preview()},
   removeCloth:()=>confirmBox('删除这件衣物？','将删除本机照片，保留日记中的衣物名称，相关搭配不再参与推荐。','删除衣物',
     async()=>{await remove('clothes',clothing.id);await reload('衣物已删除')}),
+  copyOutfit,
+  undoOutfit:()=>{
+    setItems(draft.beforeCopy)
+    $('.reuse-status').hidden=true
+  },
   log:()=>openLog(),editLog:v=>openLog(v),reuse:v=>openLog(s.date,logAt(v)),
   removeLog:()=>confirmBox('删除这篇日记？',draft.date+' 的穿搭和评价会一起删除。','删除记录',
     async()=>{await remove('logs',draft.id);await reload('日记已删除')})
@@ -531,6 +553,12 @@ panel.addEventListener('change',async event=>{
       if (!input.hidden) input.focus()
     }
     if (el.form?.id==='log') {
+      if (el.id==='outfitDate' && el.value) {
+        const date=el.value
+        el.value=''
+        copyOutfit(date)
+      }
+      if (el.name==='item' && $('.reuse-status')) $('.reuse-status').hidden=true
       if (el.name==='date' && el.validity.valid && el.value!==draft.date) changeLogDate(el.form,el.value)
       if (el.name==='place') {
         draft.place=el.value.trim()
