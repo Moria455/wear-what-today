@@ -237,7 +237,7 @@ async function removeBackground() {
     const result=await cutout(current.original,job.signal)
     if (!job.signal.aborted) current.photo=current.processed=result
   } catch (err) {
-    if (!job.signal.aborted) current.message='未能完成抠图，原图已保留。可检查网络、换简单背景重试，或直接保存。'
+    if (!job.signal.aborted) current.message=(/^[\u4e00-\u9fff]/.test(err.message)?err.message:'照片处理失败，请换张照片重试。')+' 原图已保留。'
   } finally {
     if (current.job===job && current===clothing && modal.open && $('#garment')) {
       current.job=null

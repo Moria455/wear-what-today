@@ -1,20 +1,32 @@
 // 模型只在用户点选抠图时加载。在线版按站点相对路径取资源，单文件版从内嵌副本读取。
-async function infer({data:{assets,rgba}}) {
+async function infer({data:{assets,rgba}},signal) {
+  let stage='加载抠图组件失败，请检查网络后重试。'
+  const urls=[]
+  const local=blob=>{const url=URL.createObjectURL(blob);urls.push(url);return url}
+  let session
   try {
     for (const key of ['runtime','loader']) {
-      if (assets[key].startsWith('data:')) assets[key]=URL.createObjectURL(await (await fetch(assets[key])).blob())
+      if (assets[key].startsWith('data:')) assets[key]=local(await (await fetch(assets[key])).blob())
     }
     const {env,Tensor,InferenceSession}=await import(assets.runtime)
     const get=async url=>{
-      const response=await fetch(url)
+      const response=await fetch(url,{signal})
       if (!response.ok) throw Error('asset')
       return response
     }
+    if (typeof DecompressionStream==='undefined' || typeof WebAssembly==='undefined')
+      throw Error('unsupported')
+    stage='模型下载失败，请换稳定的网络重试。'
     const [wasm,model]=await Promise.all([get(assets.wasm),get(assets.model)])
     env.wasm.numThreads=1
+    const bytes=new Uint8Array(await model.arrayBuffer())
+    if (bytes.length!==4574861) throw Error('model')
+    stage='抠图组件解压失败，请刷新页面重试。'
     const binary=await new Response(wasm.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-    env.wasm.wasmPaths={mjs:assets.loader,wasm:URL.createObjectURL(new Blob([binary],{type:'application/wasm'}))}
-    const session=await InferenceSession.create(await model.arrayBuffer(),{executionProviders:['wasm']})
+    env.wasm.wasmPaths={mjs:assets.loader,wasm:local(new Blob([binary],{type:'application/wasm'}))}
+    stage='本机无法启动抠图模型，请尝试更新系统浏览器。'
+    session=await InferenceSession.create(bytes,{executionProviders:['wasm'],enableCpuMemArena:false,enableMemPattern:false})
+    stage='图像处理失败，请关闭其他页面后重试。'
     const pixels=320*320, rgb=new Float32Array(3*pixels)
     const mean=[.485,.456,.406], std=[.229,.224,.225]
     let peak=1
@@ -24,10 +36,12 @@ async function infer({data:{assets,rgba}}) {
     const key=session.outputNames[0]
     const result=await session.run({[session.inputNames[0]]:new Tensor('float32',rgb,[1,3,320,320])},[key])
     const mask=result[key].data.slice()
-    self.postMessage(mask,[mask.buffer])
+    return mask
   } catch (error) {
-    console.warn('抠图组件启动失败',error.message)
-    self.postMessage(null)
+    throw Error(error.message==='unsupported'?'浏览器缺少抠图所需功能，请更新浏览器。':stage)
+  } finally {
+    if (session) await session.release().catch(()=>{})
+    urls.forEach(url=>URL.revokeObjectURL(url))
   }
 }
 
@@ -41,22 +55,31 @@ function canvas(w,h) {
 function segment(rgba,signal) {
   const resource=(id,path)=>document.getElementById(id)?.textContent || new URL(path,document.baseURI).href
   const assets={loader:resource('loader','ort-loader.js'),runtime:resource('ort','ort-web.js'),wasm:resource('wasm','ort-wasm.bin'),model:resource('u2net','u2netp.onnx')}
-  const src=URL.createObjectURL(new Blob(['self.onmessage='+infer.toString()],{type:'text/javascript'}))
+  const src=URL.createObjectURL(new Blob(['self.onmessage=e=>('+infer.toString()+')(e).then(m=>self.postMessage(m,[m.buffer]),err=>self.postMessage(err.message))'],{type:'text/javascript'}))
   let worker,timer,cancel
   return new Promise((resolve,reject)=>{
     cancel=()=>reject(Error('抠图没有完成，可重试或直接保存原图。'))
     if (signal.aborted) return cancel()
     worker=new Worker(src,{type:location.protocol==='file:'?'classic':'module'})
     signal.addEventListener('abort',cancel)
-    timer=setTimeout(cancel,90000)
-    worker.onmessage=e=>e.data?resolve(e.data):cancel()
+    timer=setTimeout(()=>reject(Error("抠图超时，请在网络稳定时重试。")),90000)
+    worker.onmessage=e=>typeof e.data==="string"?reject(Error(e.data)):resolve(e.data)
     worker.onerror=cancel
-    worker.postMessage({rgba,assets},[rgba.buffer])
+    worker.postMessage({rgba,assets})
   }).finally(()=>{
     worker?.terminate()
     clearTimeout(timer)
     signal.removeEventListener('abort',cancel)
     URL.revokeObjectURL(src)
+  }).catch(async err=>{
+    // 部分移动浏览器限制 Worker 内的模块加载，改由页面直接初始化。
+    if (signal.aborted || /下载|超时|解压|图像处理/.test(err.message)) throw err
+    const retry=new AbortController()
+    const stop=()=>retry.abort()
+    const timeout=setTimeout(stop,90000)
+    signal.addEventListener('abort',stop)
+    try {return await infer({data:{assets,rgba}},retry.signal)}
+    finally {clearTimeout(timeout);signal.removeEventListener('abort',stop)}
   })
 }
 
