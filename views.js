@@ -102,12 +102,20 @@ function personal({w,logs,clothes,date,plan,storeError,loading,locating}) {
     return card(progress,`<div class="history-start"><h3>${info[0]}</h3><p>${info[1]}</p>
       <div class="history-links">${link}</div></div>`)
   }
-  const html = matches.map(l=>`<div class="match">
+  const html = choices(matches,(l,index)=>`<div class="match">
+      ${matches.length>1?`<small class="set-number">搭配 ${index+1} / ${matches.length}</small>`:''}
       <div class="mini">${l.items.map(i=>thumb(i,clothes)).join('')}</div>
       <h3>${l.items.map(i=>esc(i.name)).join(' · ')}</h3>
       <p>${esc(l.date)} · ${l.origin==='average'?'日均体感':'体感'} ${degrees(l.weather.feels)} · 合适<br>与${plan==="tomorrow"?"明天":"今天"}相差 ${degrees(Math.abs(Math.round(w.feels)-Math.round(l.weather.feels)))}</p>
-      ${feedback(w,l,logs)}${plan==='tomorrow'?'':act('reuse','今天穿这套','check','outline',l.id)}</div>`).join('')
+      ${feedback(w,l,logs)}${plan==='tomorrow'?'':act('reuse','今天穿这套','check','outline',l.id)}</div>`)
   return card(`${progress} · 匹配到 ${matches.length} 套`,html)
+}
+
+function choices(matches,render) {
+  const cards=matches.map(render)
+  const first=cards.slice(0,3).join('')
+  if (cards.length<=3) return first
+  return first+`<details class="more-looks"><summary>查看更多搭配（另有 ${cards.length-3} 套）</summary>${cards.slice(3).join('')}</details>`
 }
 
 // 日记只复用单品。晚上气温变化后仍可按日期找回早上看到的搭配。
@@ -119,10 +127,10 @@ export function outfitShortcuts({date,logs,clothes,w,plan}) {
   const target=(plan==='day' && planWeather(w,'day')) || w
   const {matches}=recommend(target||{date},logs,clothes)
   const names=l=>l.itemIds.map(id=>esc(available.get(id))).join(' + ')
-  const buttons=matches.map(l=>`<button type="button" class="outline" data-action="copyOutfit" data-value="${esc(l.date)}"
-    aria-label="使用 ${esc(l.date)} 的推荐穿搭，${names(l)}">${shortDate(l.date)}${l.date.slice(0,4)===date.slice(0,4)?'':'（'+l.date.slice(0,4)+'）'}</button>`).join('')
+  const buttons=choices(matches,l=>`<button type="button" class="outline" data-action="copyOutfit" data-value="${esc(l.date)}"
+    aria-label="使用 ${esc(l.date)} 的推荐穿搭，${names(l)}"><strong>${shortDate(l.date)}${l.date.slice(0,4)===date.slice(0,4)?'':'（'+l.date.slice(0,4)+'）'}</strong><span>${names(l)}</span></button>`)
   return `<div class="reuse-picker">
-    ${buttons?`<div class="reuse-dates"><b>今日推荐</b>${buttons}</div>`:''}
+    ${buttons?`<div class="reuse-dates"><b>今日推荐 · ${matches.length} 套可选</b>${buttons}</div>`:''}
     <select aria-label="按日期套用往日穿搭" id="outfitDate">
       <option value="">按日期套用往日穿搭（可选）</option>
       ${past.map(l=>`<option value="${esc(l.date)}">${esc(l.date)} · ${names(l)}</option>`).join('')}

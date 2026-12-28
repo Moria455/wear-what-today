@@ -159,7 +159,6 @@ export function recommend(weather, logs, clothes) {
     if (seen.has(key)) continue;
     seen.add(key);
     matches.push(log);
-    if (matches.length === 3) break;
   }
   return { days, matches };
 }
