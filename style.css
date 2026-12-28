@@ -195,11 +195,21 @@ form .wide{margin:0}
   #place{gap:4px;font-size:.92rem}
   #place span{max-width:36vw}
   .round{width:37px;height:37px;background:#e9e9ee}
-  nav{position:fixed;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#ffffffed;backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border:1px solid #ffffffc9;box-shadow:0 4px 30px #16182718,0 1px 4px #1515220d;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92%,460px);z-index:3;padding:5px;border-radius:38px}
-  nav button{flex-direction:column;font-size:.82rem;gap:2px;min-height:54px;padding:3px 0}
-  nav .nav-on{background:#edf3fc;color:var(--accent);box-shadow:none}
-  nav svg{width:22px;height:22px}
-  main{padding:13px 0 calc(110px + env(safe-area-inset-bottom))}
+  body{height:100vh;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);overflow:hidden;
+    background:radial-gradient(ellipse 68% 85px at 30% 100%,#98c9ff40,transparent),radial-gradient(ellipse 60% 85px at 85% 100%,#b9b4ff30,transparent)}
+  #screenArea{overflow-y:auto;scroll-padding-block:12px;padding-top:env(safe-area-inset-top);background:#f5f5f7}
+  body>nav{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;
+    margin:8px auto calc(9px + env(safe-area-inset-bottom));width:min(92%,460px);padding:5px;border-radius:50px;
+    background:linear-gradient(165deg,#ffffffd6,#ffffff70);border:1px solid #ffffffed;
+    -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+    box-shadow:inset 0 1px 2px white,0 4px 18px #1a34581a,0 0 0 1px #11396b0a}
+  body>nav::before{content:'';position:absolute;inset:5px auto 5px 5px;width:calc((100% - 10px)/3);border-radius:inherit;z-index:-1;
+    transform:translateX(calc(var(--tab,0)*100%));transition:transform .32s cubic-bezier(.2,.85,.25,1.08);
+    background:linear-gradient(155deg,#f6fcffed,#cee5ff96);box-shadow:inset 0 1px 2px #fff,0 2px 6px #42679724,0 0 0 1px #6897d223}
+  nav button{flex-direction:column;font-size:.8rem;gap:2px;min-height:52px;padding:3px 0;touch-action:manipulation}
+  body>nav .nav-on{background:transparent;color:var(--accent);box-shadow:none}
+  nav svg{width:21px;height:21px}
+  main{padding:13px 0 24px}
   h1{font-size:1.82rem}
   h2{font-size:1.15rem;gap:7px}
   .page-title>div{display:grid;gap:3px}
@@ -240,10 +250,11 @@ form .wide{margin:0}
   .shelf{padding:15px 0 17px}
   .shelf .card-heading{margin:0 0 11px}
   .shelf h2{font-size:1.2rem}
-  .collection{gap:12px}
-  .piece{flex-basis:42%;min-width:135px;max-width:186px;gap:9px}
-  .piece b{font-size:.95rem;margin-inline:2px}
-  .tile{border-radius:16px}
+  .collection{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 9px;overflow:visible;scroll-snap-type:none}
+  .piece{min-width:0;gap:5px;border-radius:14px}
+  .piece b{font-size:.87rem;margin-inline:1px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  .shelf .piece small{font-size:.73rem;margin:0 1px;line-height:1.35;text-wrap:balance}
+  .tile{border-radius:14px}
   .samples .chip{font-size:.88rem;padding:0 5px}
   .scroll-chips{gap:8px;margin-bottom:9px}
   .chip{min-height:38px;padding:0 16px}
@@ -426,3 +437,43 @@ dialog{scroll-padding-block:78px 88px}
 .reuse-dates button strong{flex:none}
 .reuse-dates button span{min-width:0;overflow-wrap:anywhere;color:var(--dim)}
 .reuse-dates button+button{margin-top:4px}
+
+@media(min-width:480px) and (max-width:780px){
+  .collection{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:780px) and (prefers-color-scheme:dark){
+  #screenArea{background:#101012}
+  body>nav{background:linear-gradient(155deg,#383944b8,#191b22a8);border-color:#ffffff24;box-shadow:inset 0 1px 1px #ffffff25,0 5px 18px #0004}
+  body>nav::before{background:linear-gradient(145deg,#87bbf439,#588ec627);box-shadow:inset 0 1px 1px #fff4,0 0 0 1px #ffffff1f,0 2px 8px #0002}
+  body>nav .nav-on,body>nav .nav-on svg{color:#acd7ff}
+}
+@media(max-width:780px) and (prefers-reduced-motion:no-preference){
+  body>nav .nav-on{transform:scale(1.06)}
+  body>nav button:active{transform:scale(1.14);background:#8abeff29}
+}
+@media(prefers-reduced-motion:reduce){body>nav::before{transition:none}}
+
+/* 修边工具独占一个弹层，底下的衣物表单保持原样。 */
+.refine{width:min(100%,620px);max-height:96vh;max-height:96dvh;margin:auto;background:Canvas}
+.refine-body{padding:10px 18px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;user-select:none;-webkit-user-select:none}
+.refine-row,.zoom-row,.brush-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.refine-row h2{font-size:1.08rem}
+.refine-row button{min-width:44px;min-height:42px;color:var(--accent)}
+.refine-row button:disabled{cursor:default;opacity:.4}
+.refine #apply{font-weight:650}
+.refine .zoom-row button{border-radius:50%;background:var(--tint);font-size:1.22rem}
+.refine output{min-width:28px;text-align:center;font-variant-numeric:tabular-nums}
+.refine .style-switch{max-width:none;margin:0}
+.refine .style-switch button{min-height:40px}
+.refine .brush-row input[type=range]{flex:1;padding:0;border:0;accent-color:var(--accent);background:transparent;min-height:38px;margin:0}
+.refine small{min-height:3em}
+.artboard{height:clamp(190px,48vh,480px);height:clamp(190px,96dvh - 310px,480px);position:relative;overflow:hidden;border-radius:16px;touch-action:none;
+  background:repeating-conic-gradient(#81889722 0 25%,transparent 0 50%) 0 / 20px 20px,var(--line)}
+.artboard .frame{position:absolute;top:50%;left:50%;pointer-events:none}
+.frame img,.frame canvas{position:absolute;inset:0;width:100%;height:100%}
+.frame img{opacity:.28}
+.artboard i{position:absolute;border-radius:50%;border:1.5px solid white;box-shadow:0 0 0 1px #222a;transform:translate(-50%,-50%);pointer-events:none}
+@media(max-width:780px){
+  .refine{margin:auto auto 0;border-radius:22px 22px 0 0}
+  .refine-body{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+}

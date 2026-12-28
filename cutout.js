@@ -133,5 +133,5 @@ export async function cutout(src,signal) {
   result.drawImage(image,0,0)
   result.globalCompositeOperation='destination-in'
   result.drawImage(small.canvas,0,0,image.naturalWidth,image.naturalHeight)
-  return centered(result)
+  return {photo:centered(result),layer:result.canvas}
 }

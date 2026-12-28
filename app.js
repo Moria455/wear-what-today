@@ -1,3 +1,4 @@
+import { refine } from './refine.js'
 import { cutout } from './cutout.js'
 import { garment } from './wardrobe-art.js'
 import { requestTemperatures, matchKey, previousDate, priorWeather } from './backfill.js'
@@ -47,9 +48,28 @@ function confirmBox(title,text,button,fn) {
   confirmAction=fn
   show(title,`<p>${esc(text)}</p><div class="actions">${act('close','取消','','outline')}${act('confirm',button,'','primary')}</div>`)
 }
+// 手机端导航占据单独一行，整页在其上方滚动。桌面端仍放在顶栏。
+const nav=$('nav'), screenArea=document.createElement('div')
+screenArea.id='screenArea'
+main.before(screenArea)
+screenArea.append($('header'),main)
+nav.innerHTML=tabs.map(([id,name,i])=>act(id,name,i,'nav-off')).join('')
+const compact=matchMedia('(max-width:780px)')
+function positionNav() {
+  if (compact.matches) screenArea.after(nav)
+  else $('.controls').before(nav)
+}
+positionNav()
+compact.addEventListener('change',positionNav)
+
 function render() {
-  $('nav').innerHTML = tabs.map(([id,name,i])=>act(id,name,i,s.page===id?'nav-on':'nav-off')).join('')
-  $('nav .nav-on').setAttribute('aria-current','page')
+  nav.style.setProperty('--tab',tabs.findIndex(([id])=>id===s.page))
+  for (const button of nav.children) {
+    const active=button.dataset.action===s.page
+    button.className=active?'nav-on':'nav-off'
+    if (active) button.setAttribute('aria-current','page')
+    else button.removeAttribute('aria-current')
+  }
   $('#place').setAttribute('aria-label','更换地点，'+(s.locating?'正在定位':s.place.name))
   $('#place').innerHTML = icon('pin',18)+'<span>'+esc(s.locating?'正在定位…':s.place.name)+'</span>'+icon('down',15)
   $('[data-action="settings"]').innerHTML = icon('settings')
@@ -63,8 +83,10 @@ function render() {
   }
 }
 function go(page) {
+  if (s.page!==page) $('#toast').hidden=true
   s.page=page
   render()
+  screenArea.scrollTop=0
   window.scrollTo(0,0)
 }
 async function reload(message) {
@@ -225,7 +247,8 @@ function preview(message='') {
   else if (processed) {
     bar.innerHTML=['原图','抠图'].map((name,i)=>`<button type="button" data-action="choosePhoto" data-value="${i}" aria-pressed="${(processed===photo)===!!i}">${name}</button>`).join('')
   } else bar.innerHTML=act('cut','智能抠图','sparkle','outline')
-  $('#photoHint').textContent=message || (processed?'已自动居中，可切换对比。只保存当前选中的图片。':
+  if (photo && !job) bar.insertAdjacentHTML('beforeend',act('refine',processed?'调整边界':'手动修边','edit','outline'))
+  $('#photoHint').textContent=message || (processed?'可调整抠图边界或切换对比。保存后只保留选中版本。':
     photo?'本机去背景并自动居中，首次需加载约 7.5 MB。单件衣物平铺效果更好。':'照片选填，仅保存在当前浏览器。')
 }
 
@@ -235,7 +258,12 @@ async function removeBackground() {
   preview('正在本机抠图，首次加载可能需要一些时间…')
   try {
     const result=await cutout(current.original,job.signal)
-    if (!job.signal.aborted) current.photo=current.processed=result
+    if (!job.signal.aborted) {
+      // 兼容浏览器暂时缓存的旧版抠图模块。
+      current.photo=current.processed=result.photo || result
+      current.autoLayer=result.layer
+      current.editedLayer=null
+    }
   } catch (err) {
     if (!job.signal.aborted) current.message=(/^[\u4e00-\u9fff]/.test(err.message)?err.message:'照片处理失败，请换张照片重试。')+' 原图已保留。'
   } finally {
@@ -497,9 +525,17 @@ const actions={
     editClothing(null,true)
   },
   cut:removeBackground,
+  refine:async()=>{
+    const current=clothing
+    const result=await refine(current,()=>current===clothing && modal.open)
+    if (!result || current!==clothing) return
+    current.editedLayer=result.layer
+    current.photo=current.processed=result.photo
+    preview('已调整边界。点击“保存衣物”保留当前版本。')
+  },
   cancelCut:()=>{clothing.job?.abort();clothing.job=null;preview('已保留原图。')},
   choosePhoto:v=>{clothing.photo=v==='1'?clothing.processed:clothing.original;preview()},
-  clearPhoto:()=>{clothing.photo=clothing.original=clothing.processed='';preview()},
+  clearPhoto:()=>{clothing.editedLayer=clothing.autoLayer=null;clothing.photo=clothing.original=clothing.processed='';preview()},
   removeCloth:()=>confirmBox('删除这件衣物？','将删除本机照片，保留日记中的衣物名称，相关搭配不再参与推荐。','删除衣物',
     async()=>{await remove('clothes',clothing.id);await reload('衣物已删除')}),
   copyOutfit,
@@ -620,6 +656,7 @@ panel.addEventListener('change',async event=>{
         const result=await photo(file)
         if (el.isConnected && current===clothing && modal.open) {
           current.photo=current.original=result
+          current.editedLayer=current.autoLayer=null
           current.processed=''
           preview()
         }
